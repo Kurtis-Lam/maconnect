@@ -18,6 +18,9 @@ rm -rf "$STAGE_BUNDLE" "$APP_BUNDLE"
 mkdir -p "$STAGE_BUNDLE/Contents/MacOS" "$STAGE_BUNDLE/Contents/Resources" "$DIST_DIR"
 cp "$BIN_PATH" "$STAGE_BUNDLE/Contents/MacOS/MaConnect"
 chmod +x "$STAGE_BUNDLE/Contents/MacOS/MaConnect"
+if [ -f "$MACOS_DIR/AppIcon.icns" ]; then
+    cp "$MACOS_DIR/AppIcon.icns" "$STAGE_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
 
 cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,6 +39,8 @@ cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
     <string>MAConnect</string>
     <key>CFBundleDisplayName</key>
     <string>MAConnect</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
