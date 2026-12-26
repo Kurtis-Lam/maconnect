@@ -64,8 +64,8 @@ struct SystemStatus: Codable {
 final class SystemControl {
     static let shared = SystemControl()
 
-    private let inputQueue = DispatchQueue(label: "com.maconnet.input", qos: .userInteractive)
-    private let wakeStateQueue = DispatchQueue(label: "com.maconnet.wake")
+    private let inputQueue = DispatchQueue(label: "com.maconnect.input", qos: .userInteractive)
+    private let wakeStateQueue = DispatchQueue(label: "com.maconnect.wake")
     private var wakeSystemAssertionID: IOPMAssertionID = 0
     private var wakeDisplayAssertionID: IOPMAssertionID = 0
     private var wakeReleaseWorkItem: DispatchWorkItem?
