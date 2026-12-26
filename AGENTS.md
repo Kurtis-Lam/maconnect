@@ -2,6 +2,10 @@
 
 Instructions for AI coding agents and LLMs working on **MaConnect** (`Kurtis-Lam/maconnet`).
 
+## Commit Rules (REQUIRED)
+
+- **One commit per file**: Whenever making changes to this repository, write a separate, descriptive git commit for **each** modified, added, or deleted file instead of batching multiple files into a single commit.
+
 ## Release & Versioning Rules (REQUIRED)
 
 Before finishing **any** code or feature change to this repository, you **MUST**:
@@ -31,8 +35,10 @@ Before finishing **any** code or feature change to this repository, you **MUST**
     - `Protocol.kt` — Models, HTTP API client, and binary/text WebSocket controller.
     - `Discovery.kt` — Bonjour / mDNS discovery (`NsdManager` + `MulticastLock`) and saved Mac persistence.
     - `WakeOnLan.kt` — Multi-target Magic Packet sender + Dark-Wake promotion handshake (`/api/wake`).
-    - `ScreenUi.kt` — Live ScreenCaptureKit viewer with pinch-to-zoom, touch gestures, display switcher, and quality controls.
-    - `TrackpadUi.kt` — Multi-touch trackpad with cursor acceleration, 2-finger scroll, drag lock, and 3-finger macOS gestures.
+    - `ScreenUi.kt` — Live ScreenCaptureKit viewer (`ScreenCanvasPanel`) with immersive Full Screen / Exit Full Screen toggle, pinch-to-zoom, touch gestures, display switcher, and quality controls.
+    - `MacBookKeyboardUi.kt` — Exact MacBook Pro US-ANSI 6-row keyboard replica (Function row with media/brightness/Mission Control/Spotlight/`fn` toggle, Caps Lock LED, sticky modifiers, inverted-T arrow cluster) plus native Android Phone Keyboard live-typing panel.
+    - `WorkspaceUi.kt` — Unified MacBook Workspace combining the live screen on top (with Full Screen toggle), switchable MacBook Pro Keyboard / Phone Keyboard / Big Pad deck in the middle, and built-in multi-touch trackpad below.
+    - `TrackpadUi.kt` — Reusable Force-Touch-style multi-touch trackpad (`TrackpadSurface` & `TrackpadControlTab`) with cursor acceleration, 2-finger scroll, drag lock, and 3-finger Spaces / Mission Control gestures.
     - `KeyboardUi.kt` — Live keyboard input, sticky macOS modifiers, shortcut deck, and clipboard sync.
     - `ControlsUi.kt` — Wake hero control, live telemetry, media/volume/brightness, and power actions.
     - `AppsTerminalUi.kt` — Running app switcher, `/Applications` launcher, and remote shell terminal.
