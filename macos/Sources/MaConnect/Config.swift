@@ -54,7 +54,7 @@ final class ConfigStore: ObservableObject {
 
     @Published private(set) var config: MacConfig
     private let configURL: URL
-    private let queue = DispatchQueue(label: "com.maconnet.config")
+    private let queue = DispatchQueue(label: "com.maconnect.config")
 
     private init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -116,11 +116,11 @@ final class ConfigStore: ObservableObject {
             items.append(URLQueryItem(name: "remote", value: remote))
         }
         var comps = URLComponents()
-        comps.scheme = "maconnet"
+        comps.scheme = "maconnect"
         comps.host = net.ip
         comps.port = port
         comps.queryItems = items
-        return comps.string ?? "maconnet://\(net.ip):\(port)"
+        return comps.string ?? "maconnect://\(net.ip):\(port)"
     }
 
     func regeneratePin() {
