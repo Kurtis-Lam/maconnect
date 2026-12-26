@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import android.content.Context
 import android.content.Intent
@@ -89,7 +89,7 @@ object AppUpdater {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty().trim()
 
     fun defaultApkUrl(version: String): String =
-        "$REPO/releases/download/v$version/maconnet-v$version-debug.apk"
+        "$REPO/releases/download/v$version/maconnect-v$version-debug.apk"
 
     /**
      * Checks GitHub for the latest release.
@@ -165,13 +165,13 @@ object AppUpdater {
         onProgress: (Float?) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val directory = updateDirectory(context).apply { mkdirs() }
-        val target = File(directory, "maconnet-v${release.version}.apk")
+        val target = File(directory, "maconnect-v${release.version}.apk")
         if (target.exists() && target.length() > 100_000L) {
             onProgress(1f)
             return@withContext target
         }
         directory.listFiles()?.forEach { it.delete() }
-        val partial = File(directory, "maconnet-v${release.version}.part")
+        val partial = File(directory, "maconnect-v${release.version}.part")
         val request = Request.Builder()
             .url(release.apkUrl.ifBlank { defaultApkUrl(release.version) })
             .cacheControl(CacheControl.FORCE_NETWORK)
@@ -238,7 +238,7 @@ object AppUpdater {
 @Composable
 fun UpdateGate(owner: LifecycleOwner, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("maconnet_update", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences("maconnect_update", Context.MODE_PRIVATE) }
     val current = remember { AppUpdater.currentVersion(context) }
 
     var release by remember {
