@@ -8,7 +8,7 @@ APP_SRC="$ROOT_DIR/macos/dist/MaConnect.app"
 APP_DST="/Applications/MaConnect.app"
 PLIST="$HOME/Library/LaunchAgents/com.maconnet.agent.plist"
 
-echo "Stopping any running MaConnect instance..."
+echo "Stopping any running MAConnect instance..."
 launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
 pkill -x MaConnect 2>/dev/null || true
 sleep 0.5
@@ -45,4 +45,4 @@ EOF
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 sleep 1
 
-echo "MaConnect installed and running!"
+echo "MAConnect installed and running!"
