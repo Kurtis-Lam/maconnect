@@ -9,7 +9,7 @@ APP_BUNDLE="$DIST_DIR/MaConnect.app"
 
 echo "Building MAConnect v${VERSION} for macOS..."
 cd "$MACOS_DIR"
-SCRATCH_DIR="${TMPDIR:-/tmp}/maconnet-swift-build"
+SCRATCH_DIR="${TMPDIR:-/tmp}/maconnect-swift-build"
 swift build -c release --scratch-path "$SCRATCH_DIR"
 
 BIN_PATH="$(swift build -c release --scratch-path "$SCRATCH_DIR" --show-bin-path)/MaConnect"
@@ -29,7 +29,7 @@ cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleExecutable</key>
     <string>MaConnect</string>
     <key>CFBundleIdentifier</key>
-    <string>com.maconnet.mac</string>
+    <string>com.maconnect.mac</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -52,14 +52,14 @@ cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
     <string>MAConnect listens on your local Wi-Fi network so your Android phone can control your Mac and wake it from sleep.</string>
     <key>NSBonjourServices</key>
     <array>
-        <string>_maconnet._tcp</string>
+        <string>_maconnect._tcp</string>
     </array>
 </dict>
 </plist>
 EOF
 
 xattr -cr "$STAGE_BUNDLE" 2>/dev/null || true
-codesign --force --deep --sign - --identifier com.maconnet.mac "$STAGE_BUNDLE"
+codesign --force --deep --sign - --identifier com.maconnect.mac "$STAGE_BUNDLE"
 cp -R "$STAGE_BUNDLE" "$APP_BUNDLE"
 
 echo "Built: $APP_BUNDLE"
