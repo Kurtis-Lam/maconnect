@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import android.content.Context
 import android.net.nsd.NsdManager
@@ -11,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class SavedMacStore(context: Context) {
-    private val prefs = context.getSharedPreferences("maconnet_devices", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("maconnect_devices", Context.MODE_PRIVATE)
     private val _devices = MutableStateFlow(loadAll())
     val devices: StateFlow<List<MacDevice>> = _devices.asStateFlow()
 
@@ -127,7 +127,7 @@ class MacDiscovery(context: Context) {
     fun start() {
         stop()
         runCatching {
-            multicastLock = wifiManager?.createMulticastLock("maconnet_mdns")?.apply {
+            multicastLock = wifiManager?.createMulticastLock("maconnect_mdns")?.apply {
                 setReferenceCounted(false)
                 acquire()
             }
@@ -160,7 +160,7 @@ class MacDiscovery(context: Context) {
         }
         discoveryListener = listener
         runCatching {
-            nsdManager.discoverServices("_maconnet._tcp.", NsdManager.PROTOCOL_DNS_SD, listener)
+            nsdManager.discoverServices("_maconnect._tcp.", NsdManager.PROTOCOL_DNS_SD, listener)
         }.onFailure {
             _scanning.value = false
         }
