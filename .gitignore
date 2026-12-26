@@ -2,6 +2,7 @@
 build/
 local.properties
 misc.txt
+maconnect-signing/*
 maconnet-signing/*
 *.p12
 *.pem
