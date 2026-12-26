@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,11 +48,12 @@ import kotlin.math.pow
 /**
  * Reusable MacBook Force-Touch-style multi-touch trackpad:
  * - 1-finger move: smooth relative pointer with acceleration
- * - 1-finger tap: Left click
- * - 2-finger tap: Right click
+ * - 1-finger tap / press: Left click
+ * - 2-finger tap / click: Right click
  * - 2-finger drag: Smooth macOS pixel scroll (vertical & horizontal)
- * - 3-finger swipe left/right: Switch macOS Desktops / Spaces (Ctrl+Left / Ctrl+Right)
- * - 3-finger swipe up/down: Mission Control / App Exposé (Ctrl+Up / Ctrl+Down)
+ * - 3/4-finger swipe left/right: Switch macOS Desktops / Spaces (Ctrl+Left / Ctrl+Right)
+ * - 3/4-finger swipe up/down: Mission Control / App Exposé (Ctrl+Up / Ctrl+Down)
+ * - Floating Drag toggle button for click-and-drag without dedicated click buttons
  */
 @Composable
 fun TrackpadSurface(
@@ -58,94 +62,112 @@ fun TrackpadSurface(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val tapSlopPx = remember(density) { with(density) { 12.dp.toPx() } }
+    val swipeThresholdPx = remember(density) { with(density) { 28.dp.toPx() } }
+
     var dragLocked by remember { mutableStateOf(false) }
     var gestureLabel by remember {
         mutableStateOf(
-            if (compact) "Trackpad • 2-finger scroll • 3-finger switch desktops"
-            else "1-finger move/tap • 2-finger scroll/right-click • 3-finger Spaces"
+            if (compact) "2-finger scroll/right-click • 3/4-finger swipe Spaces"
+            else "Tap or press to click • 2-finger scroll/right-click • 3/4-finger swipe Spaces"
         )
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)
+    val shape = RoundedCornerShape(if (compact) 14.dp else 22.dp)
+
+    Box(
+        modifier = modifier.fillMaxWidth()
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(if (compact) 14.dp else 22.dp))
+                .fillMaxSize()
+                .clip(shape)
                 .background(MacSurface)
                 .border(
                     width = if (dragLocked) 1.5.dp else 1.dp,
                     color = if (dragLocked) MacAccent else MacBorder,
-                    shape = RoundedCornerShape(if (compact) 14.dp else 22.dp)
+                    shape = shape
                 )
-                .pointerInput(sensitivity) {
+                .pointerInput(sensitivity, tapSlopPx, swipeThresholdPx) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         val startTime = System.currentTimeMillis()
                         var maxPointers = 1
                         var totalTravel = 0f
-                        var threeFingerDx = 0f
-                        var threeFingerDy = 0f
-                        var threeFingerFired = false
+                        var twoFingerStartTime = 0L
+                        var multiFingerDx = 0f
+                        var multiFingerDy = 0f
+                        var swipeFired = false
 
                         while (true) {
                             val event = awaitPointerEvent()
                             val active = event.changes.filter { it.pressed }
                             if (active.isEmpty()) break
 
-                            if (active.size > maxPointers) maxPointers = active.size
+                            val now = System.currentTimeMillis()
+                            if (active.size > maxPointers) {
+                                maxPointers = active.size
+                                if (active.size == 2 && twoFingerStartTime == 0L) {
+                                    twoFingerStartTime = now
+                                }
+                            }
 
-                            when (active.size) {
-                                1 -> {
-                                    if (maxPointers == 1) {
-                                        val c = active[0]
-                                        val dx = c.position.x - c.previousPosition.x
-                                        val dy = c.position.y - c.previousPosition.y
-                                        val dist = hypot(dx, dy)
-                                        totalTravel += dist
-                                        if (dist > 0.25f) {
-                                            val accel = (1f + (dist / 22f).pow(1.15f)).coerceAtMost(2.8f)
-                                            client.sendMouseMove(dx * sensitivity * accel, dy * sensitivity * accel)
-                                        }
-                                        c.consume()
+                            val moving = active.filter { it.previousPressed }
+                            if (moving.isEmpty()) {
+                                active.forEach { it.consume() }
+                                continue
+                            }
+
+                            when {
+                                maxPointers == 1 && active.size == 1 -> {
+                                    val c = moving[0]
+                                    val dx = c.position.x - c.previousPosition.x
+                                    val dy = c.position.y - c.previousPosition.y
+                                    val dist = hypot(dx, dy)
+                                    totalTravel += dist
+                                    if (dist > 0.25f) {
+                                        val accel = (1f + (dist / 22f).pow(1.15f)).coerceAtMost(2.8f)
+                                        client.sendMouseMove(dx * sensitivity * accel, dy * sensitivity * accel)
                                     }
+                                    c.consume()
                                 }
 
-                                2 -> {
+                                maxPointers == 2 && active.size == 2 -> {
                                     var avgDx = 0f
                                     var avgDy = 0f
-                                    active.forEach {
+                                    moving.forEach {
                                         avgDx += it.position.x - it.previousPosition.x
                                         avgDy += it.position.y - it.previousPosition.y
-                                        it.consume()
                                     }
-                                    avgDx /= 2f
-                                    avgDy /= 2f
-                                    totalTravel += hypot(avgDx, avgDy)
-                                    if (hypot(avgDx, avgDy) > 0.6f) {
+                                    avgDx /= moving.size
+                                    avgDy /= moving.size
+                                    val dist = hypot(avgDx, avgDy)
+                                    totalTravel += dist
+                                    // Brief grace window so landing fingers 3 & 4 don't trigger accidental scroll.
+                                    if (now - twoFingerStartTime > 45L && dist > 0.6f) {
                                         client.sendScroll(avgDx * 1.7f, avgDy * 1.7f)
                                     }
+                                    active.forEach { it.consume() }
                                 }
 
-                                else -> {
+                                maxPointers >= 3 -> {
                                     var avgDx = 0f
                                     var avgDy = 0f
-                                    active.forEach {
+                                    moving.forEach {
                                         avgDx += it.position.x - it.previousPosition.x
                                         avgDy += it.position.y - it.previousPosition.y
-                                        it.consume()
                                     }
-                                    threeFingerDx += avgDx / active.size
-                                    threeFingerDy += avgDy / active.size
-                                    totalTravel += hypot(avgDx / active.size, avgDy / active.size)
+                                    avgDx /= moving.size
+                                    avgDy /= moving.size
+                                    multiFingerDx += avgDx
+                                    multiFingerDy += avgDy
+                                    totalTravel += hypot(avgDx, avgDy)
 
-                                    if (!threeFingerFired && hypot(threeFingerDx, threeFingerDy) > 85f) {
-                                        threeFingerFired = true
-                                        if (abs(threeFingerDx) > abs(threeFingerDy)) {
-                                            if (threeFingerDx > 0) {
+                                    if (!swipeFired && hypot(multiFingerDx, multiFingerDy) > swipeThresholdPx) {
+                                        swipeFired = true
+                                        if (abs(multiFingerDx) > abs(multiFingerDy)) {
+                                            if (multiFingerDx > 0) {
                                                 client.sendKey("left", listOf("ctrl"))
                                                 gestureLabel = "Desktop ←"
                                             } else {
@@ -153,7 +175,7 @@ fun TrackpadSurface(
                                                 gestureLabel = "Desktop →"
                                             }
                                         } else {
-                                            if (threeFingerDy < 0) {
+                                            if (multiFingerDy < 0) {
                                                 client.sendKey("up", listOf("ctrl"))
                                                 gestureLabel = "Mission Control"
                                             } else {
@@ -162,12 +184,17 @@ fun TrackpadSurface(
                                             }
                                         }
                                     }
+                                    active.forEach { it.consume() }
+                                }
+
+                                else -> {
+                                    active.forEach { it.consume() }
                                 }
                             }
                         }
 
                         val elapsed = System.currentTimeMillis() - startTime
-                        if (totalTravel < 16f && elapsed < 260L) {
+                        if (!swipeFired && totalTravel < tapSlopPx && elapsed < 320L) {
                             when (maxPointers) {
                                 1 -> {
                                     if (dragLocked) {
@@ -189,8 +216,9 @@ fun TrackpadSurface(
                 Text(
                     if (dragLocked) "DRAG LOCK ACTIVE — tap to drop" else gestureLabel,
                     color = if (dragLocked) MacAccent else MacSubtle.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
-                    fontWeight = if (dragLocked) FontWeight.SemiBold else FontWeight.Normal
+                    fontSize = 10.sp,
+                    fontWeight = if (dragLocked) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.padding(horizontal = 64.dp)
                 )
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -218,33 +246,19 @@ fun TrackpadSurface(
             }
         }
 
-        // Physical Left / Drag Lock / Right buttons
+        // Floating Drag toggle button (separate sibling so taps never move cursor)
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(if (compact) 34.dp else 54.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
-        ) {
-            TrackpadButton(
-                label = if (compact) "Left" else "Left Click",
-                modifier = Modifier.weight(1.2f),
-                active = false,
-                compact = compact,
-                onClick = {
-                    if (dragLocked) {
-                        client.sendMouseButton("left", "up")
-                        dragLocked = false
-                    } else {
-                        client.sendMouseButton("left", "click")
-                    }
-                }
-            )
-            TrackpadButton(
-                label = if (dragLocked) "Drop" else "Drag",
-                modifier = Modifier.weight(0.8f),
-                active = dragLocked,
-                compact = compact,
-                onClick = {
+                .align(Alignment.TopEnd)
+                .padding(if (compact) 6.dp else 10.dp)
+                .clip(RoundedCornerShape(if (compact) 9.dp else 12.dp))
+                .background(if (dragLocked) MacAccent.copy(alpha = 0.24f) else MacSurfaceAlt.copy(alpha = 0.92f))
+                .border(
+                    width = 1.dp,
+                    color = if (dragLocked) MacAccent else MacBorder,
+                    shape = RoundedCornerShape(if (compact) 9.dp else 12.dp)
+                )
+                .clickable {
                     if (dragLocked) {
                         client.sendMouseButton("left", "up")
                         dragLocked = false
@@ -253,13 +267,24 @@ fun TrackpadSurface(
                         dragLocked = true
                     }
                 }
+                .padding(
+                    horizontal = if (compact) 9.dp else 13.dp,
+                    vertical = if (compact) 5.dp else 8.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = if (dragLocked) Icons.Default.Lock else Icons.Default.PanTool,
+                contentDescription = if (dragLocked) "Drop" else "Drag",
+                tint = if (dragLocked) MacAccent else MacSubtle,
+                modifier = Modifier.size(if (compact) 12.dp else 14.dp)
             )
-            TrackpadButton(
-                label = if (compact) "Right" else "Right Click",
-                modifier = Modifier.weight(1.2f),
-                active = false,
-                compact = compact,
-                onClick = { client.sendMouseButton("right", "click") }
+            Text(
+                text = if (dragLocked) "Drop" else "Drag",
+                color = if (dragLocked) MacAccent else MacText,
+                fontSize = if (compact) 10.sp else 12.sp,
+                fontWeight = FontWeight.Medium
             )
         }
     }
@@ -322,32 +347,6 @@ fun TrackpadControlTab(
             sensitivity = sensitivity,
             compact = false,
             modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun TrackpadButton(
-    label: String,
-    modifier: Modifier,
-    active: Boolean,
-    compact: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(if (compact) 10.dp else 16.dp))
-            .background(if (active) MacAccent.copy(alpha = 0.22f) else MacSurface)
-            .border(1.dp, if (active) MacAccent else MacBorder, RoundedCornerShape(if (compact) 10.dp else 16.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            color = if (active) MacAccent else MacText,
-            fontSize = if (compact) 11.sp else 14.sp,
-            fontWeight = FontWeight.Medium
         )
     }
 }
