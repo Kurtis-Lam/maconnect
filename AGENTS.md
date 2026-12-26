@@ -23,17 +23,17 @@ Before finishing **any** code or feature change to this repository, you **MUST**
 3. **Automated GitHub Release**:
    - Pushing to `main` triggers `.github/workflows/build.yml`.
    - The workflow builds the signed Android APK (`gradle assembleDebug`), then checks whether tag `v<VERSION>` exists.
-   - If `v<VERSION>` does not exist yet, GitHub Actions automatically creates tag `v<VERSION>` and publishes a GitHub Release with the release notes from `CHANGELOG.md` and `maconnet-v<VERSION>-debug.apk` attached. (The macOS companion app is built locally via `./macos/install.sh` or `./macos/build_app.sh`.)
+   - If `v<VERSION>` does not exist yet, GitHub Actions automatically creates tag `v<VERSION>` and publishes a GitHub Release with the release notes from `CHANGELOG.md` and `maconnect-v<VERSION>-debug.apk` attached. (The macOS companion app is built locally via `./macos/install.sh` or `./macos/build_app.sh`.)
 
 ## Signing and In-App Updates (REQUIRED)
 
 - Every Android release must be signed with the same key, stored in the `MACONNET_KEYSTORE_BASE64` and `MACONNET_KEYSTORE_PASSWORD` repository secrets (PKCS12, alias `maconnet`). Changing it breaks updates for installed apps.
-- `Updater.kt` forces an update when the latest GitHub Release is newer than the installed version. It relies on the `vX.Y.Z` tag and the `maconnet-vX.Y.Z-debug.apk` asset name.
+- `Updater.kt` forces an update when the latest GitHub Release is newer than the installed version. It relies on the `vX.Y.Z` tag and the `maconnect-vX.Y.Z-debug.apk` asset name.
 
 ## Project Overview
 
-- **Android App (`com.maconnet`)**: Kotlin 2.0, Jetpack Compose (Material 3), Android Gradle Plugin 8.7.3, minSdk 30, targetSdk 35, JDK 17.
-  - `src/main/java/com/maconnet/`:
+- **Android App (`com.maconnect`)**: Kotlin 2.0, Jetpack Compose (Material 3), Android Gradle Plugin 8.7.3, minSdk 30, targetSdk 35, JDK 17.
+  - `src/main/java/com/maconnect/`:
     - `MainActivity.kt` — Navigation shell, device manager, pairing dialog, and active control session.
     - `Protocol.kt` — Models, HTTP API client, and binary/text WebSocket controller.
     - `Discovery.kt` — Bonjour / mDNS discovery (`NsdManager` + `MulticastLock`) and saved Mac persistence.
@@ -50,7 +50,7 @@ Before finishing **any** code or feature change to this repository, you **MUST**
   - `macos/Sources/MaConnect/`:
     - `App.swift` — Menu bar UI, QR code, pairing PIN, permission helpers, and LaunchAgent toggle.
     - `Config.swift` — Persistent config, auth token store, network interface & MAC discovery, `pmset` status.
-    - `Server.swift` — HTTP/1.1 + RFC 6455 WebSocket server on port `8765` + Bonjour `_maconnet._tcp.` publisher.
+    - `Server.swift` — HTTP/1.1 + RFC 6455 WebSocket server on port `8765` + Bonjour `_maconnect._tcp.` publisher.
     - `SystemControl.swift` — Mouse/keyboard/media injection, Wake-from-Dark-Wake (`IOPMAssertionDeclareUserActivity` + `caffeinate -u`), audio/brightness/power/clipboard/apps/shell.
     - `ScreenStreamer.swift` — Hardware-accelerated `ScreenCaptureKit` JPEG frame streamer.
   - `macos/build_app.sh` — Builds and bundles `MaConnect.app`.
