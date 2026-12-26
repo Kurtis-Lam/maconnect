@@ -5,7 +5,7 @@ Control your entire **MacBook Pro** from your **Android** device — on **home W
 ## Features
 
 - **Smart Auto-Switch (Wi-Fi + Remote)**: Automatically uses fast direct Wi-Fi when at home and seamlessly falls back to your Remote address (Tailscale, DDNS port-forwarding, or HTTPS Reverse Proxy) when on mobile data or away from home.
-- **One-Tap Pairing Link**: Click **Copy Pairing Link** on your Mac to copy a single `maconnet://...` link containing your Wi-Fi IP, Remote address, MAC address, and 6-digit Pairing Key — tap or paste it on Android to link in seconds.
+- **One-Tap Pairing Link**: Click **Copy Pairing Link** on your Mac to copy a single `maconnect://...` link containing your Wi-Fi IP, Remote address, MAC address, and 6-digit Pairing Key — tap or paste it on Android to link in seconds.
 - **Wake Mac & Wake + Unlock**: Sends multi-target Wake-on-LAN Magic Packets (subnet broadcast, limited broadcast, and unicast on UDP ports 9 & 7), promotes macOS Dark Wake to Full Display Wake (`IOPMAssertionDeclareUserActivity` + `caffeinate -u`), and can type your login password on the Lock Screen.
 - **Unified MacBook Mode**: Live Mac screen on top (with one-tap immersive **Full Screen / Exit Full Screen**), an exact **MacBook Pro US-ANSI keyboard** directly below, and an integrated multi-touch **Trackpad** underneath.
 - **Mac Keys or Phone Keyboard**: Switch seamlessly between the on-screen MacBook Pro keyboard (`Mac Keys`) and your Android phone's native keyboard (`Phone KB`) with live typing, sticky `⌘`/`⌥`/`⌃`/`⇧` modifiers, and two-way clipboard sync.
@@ -13,7 +13,7 @@ Control your entire **MacBook Pro** from your **Android** device — on **home W
 - **System Controls**: Media playback, volume slider & mute, display brightness, Dark Mode toggle, Lock Screen, Sleep Display, Sleep Mac, Restart, Shut Down, and live battery/CPU/memory stats.
 - **Apps & Terminal**: Switch/quit running apps, launch any installed Mac app, and run `zsh` commands remotely.
 - **24-Hour Expiring Pairing Keys**: Secure 6-digit pairing keys generated on your Mac that automatically expire after 24 hours (see [pairing-key.example.json](pairing-key.example.json)).
-- **Auto-Discovery & In-App Updates**: Automatic Bonjour (`_maconnet._tcp.`) Wi-Fi discovery and forced GitHub Release self-updates for the Android APK.
+- **Auto-Discovery & In-App Updates**: Automatic Bonjour (`_maconnect._tcp.`) Wi-Fi discovery and forced GitHub Release self-updates for the Android APK.
 
 ---
 
@@ -45,7 +45,7 @@ On first launch, click the **MAConnect** icon in your Mac's top menu bar and gra
 
 ### 2. Install on Android
 
-Download `maconnet-vX.Y.Z-debug.apk` from [Releases](https://github.com/Kurtis-Lam/maconnect/releases/latest) and install it on your Android phone.
+Download `maconnect-vX.Y.Z-debug.apk` from [Releases](https://github.com/Kurtis-Lam/maconnect/releases/latest) and install it on your Android phone.
 
 ---
 
