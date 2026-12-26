@@ -1,6 +1,9 @@
 package com.maconnet
 
 import android.app.Activity
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -31,10 +34,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DesktopMac
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.LaptopMac
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TouchApp
@@ -55,6 +60,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -84,6 +91,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private enum class ControlTab(val label: String, val icon: ImageVector) {
@@ -95,8 +103,11 @@ private enum class ControlTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    private val incomingLink = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -109,16 +120,36 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 UpdateGate(this) {
-                    MaConnectApp()
+                    val link by incomingLink.collectAsState()
+                    MaConnectApp(
+                        incomingLink = link,
+                        onConsumeIncomingLink = { incomingLink.value = null }
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val data = intent?.dataString
+        if (!data.isNullOrBlank() && data.startsWith("maconnet://", ignoreCase = true)) {
+            incomingLink.value = data
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MaConnectApp() {
+private fun MaConnectApp(
+    incomingLink: String? = null,
+    onConsumeIncomingLink: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -130,6 +161,7 @@ private fun MaConnectApp() {
     val discoveredDevices by discovery.discovered.collectAsState()
     val scanning by discovery.scanning.collectAsState()
     val connected by client.connected.collectAsState()
+    val activeEndpoint by client.activeEndpoint.collectAsState()
     val connectionNote by client.connectionNote.collectAsState()
 
     var activeDevice by remember { mutableStateOf<MacDevice?>(null) }
@@ -158,10 +190,22 @@ private fun MaConnectApp() {
     }
 
     var pairingTarget by remember { mutableStateOf<MacDevice?>(null) }
+    var pairingPrefillPin by remember { mutableStateOf("") }
     var showManualDialog by remember { mutableStateOf(false) }
+    var editingRemoteDevice by remember { mutableStateOf<MacDevice?>(null) }
 
     var wakeProgress by remember { mutableStateOf(WakeProgress()) }
     var homeWakeTargetId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(incomingLink) {
+        val raw = incomingLink ?: return@LaunchedEffect
+        val parsed = AddressParser.parsePairingLink(raw)
+        onConsumeIncomingLink()
+        if (parsed != null) {
+            pairingPrefillPin = parsed.pin
+            pairingTarget = parsed.device
+        }
+    }
 
     DisposableEffect(Unit) {
         discovery.start()
@@ -171,7 +215,8 @@ private fun MaConnectApp() {
         }
     }
 
-    // Whenever a discovered Mac matches a saved Mac, update its IP/MAC/broadcast seamlessly
+    // Whenever a discovered Mac matches a saved Mac, update its local LAN IP/MAC/broadcast seamlessly
+    // without touching any saved remote address.
     LaunchedEffect(discoveredDevices) {
         discoveredDevices.forEach { d ->
             val match = savedDevices.find {
@@ -185,17 +230,19 @@ private fun MaConnectApp() {
 
     fun openDevice(dev: MacDevice) {
         if (!dev.isPaired) {
+            pairingPrefillPin = ""
             pairingTarget = dev
             return
         }
         activeDevice = dev
         wakeProgress = WakeProgress()
-        client.connect(dev)
         scope.launch {
+            client.connectSmart(dev)
             client.refreshStatus(dev)?.let { s ->
+                val updatedLanHost = if (s.ip.isNotBlank() && AddressParser.isPrivateLanHost(s.ip)) s.ip else dev.host
                 val updated = dev.copy(
                     name = s.hostname.ifBlank { dev.name },
-                    host = s.ip.ifBlank { dev.host },
+                    host = updatedLanHost,
                     broadcast = s.broadcast.ifBlank { dev.broadcast },
                     macs = (s.macs + dev.macs).distinct()
                 )
@@ -214,7 +261,7 @@ private fun MaConnectApp() {
             if (woke && autoConnectAfter && dev.isPaired) {
                 delay(400)
                 if (activeDevice?.id == dev.id) {
-                    client.connect(dev)
+                    client.connectSmart(dev)
                     client.refreshStatus(dev)
                 }
             }
@@ -233,6 +280,7 @@ private fun MaConnectApp() {
             onManualAdd = { showManualDialog = true },
             onSelectDevice = { openDevice(it) },
             onWakeDevice = { triggerWake(it, autoConnectAfter = false) },
+            onEditRemote = { editingRemoteDevice = it },
             onForgetDevice = { store.remove(it.id) }
         )
     } else {
@@ -278,8 +326,19 @@ private fun MaConnectApp() {
                                             .background(if (connected) MacGreen else MacAmber)
                                     )
                                     Spacer(Modifier.width(6.dp))
+                                    val ep = activeEndpoint
+                                    val routeText = if (connected && ep != null) {
+                                        val mode = if (ep.isRemote) {
+                                            if (ep.useTls) "Remote HTTPS" else "Remote"
+                                        } else {
+                                            "Wi-Fi"
+                                        }
+                                        "$mode • ${ep.displayLabel}"
+                                    } else {
+                                        connectionNote
+                                    }
                                     Text(
-                                        if (connected) "${current.host} • Live" else connectionNote,
+                                        routeText,
                                         color = MacSubtle,
                                         fontSize = 11.sp,
                                         maxLines = 1
@@ -379,24 +438,43 @@ private fun MaConnectApp() {
     pairingTarget?.let { target ->
         PairingDialog(
             device = target,
+            initialPin = pairingPrefillPin,
             client = client,
-            onDismiss = { pairingTarget = null },
+            onDismiss = {
+                pairingTarget = null
+                pairingPrefillPin = ""
+            },
             onPaired = { paired ->
                 store.save(paired)
                 pairingTarget = null
+                pairingPrefillPin = ""
                 openDevice(paired)
             }
         )
     }
 
-    // Manual Host Dialog
+    // Link Mac Dialog (Local Wi-Fi, Tailscale, DDNS, or Pasted Link)
     if (showManualDialog) {
         ManualConnectDialog(
             client = client,
             onDismiss = { showManualDialog = false },
-            onFound = { dev ->
+            onFound = { dev, pin ->
                 showManualDialog = false
+                pairingPrefillPin = pin
                 pairingTarget = dev
+            }
+        )
+    }
+
+    // Edit Remote Access Dialog for already-paired Macs
+    editingRemoteDevice?.let { target ->
+        EditRemoteDialog(
+            device = target,
+            client = client,
+            onDismiss = { editingRemoteDevice = null },
+            onSave = { updated ->
+                store.save(updated, replaceRemote = true)
+                editingRemoteDevice = null
             }
         )
     }
@@ -413,6 +491,7 @@ private fun HomeDevicesScreen(
     onManualAdd: () -> Unit,
     onSelectDevice: (MacDevice) -> Unit,
     onWakeDevice: (MacDevice) -> Unit,
+    onEditRemote: (MacDevice) -> Unit,
     onForgetDevice: (MacDevice) -> Unit
 ) {
     val context = LocalContext.current
@@ -477,11 +556,29 @@ private fun HomeDevicesScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(dev.name, color = MacText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                val lanLine = if (dev.host.isNotBlank()) "Wi-Fi: ${dev.host}:${dev.port}" else ""
+                                val remoteLine = if (dev.hasRemote) "Remote: ${dev.remoteDisplay}" else ""
+                                if (lanLine.isNotEmpty()) {
+                                    Text(
+                                        lanLine,
+                                        color = MacSubtle,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
                                 Text(
-                                    "${dev.host}:${dev.port}" + if (dev.primaryMac.isNotEmpty()) " • ${dev.primaryMac.uppercase()}" else "",
-                                    color = MacSubtle,
+                                    if (remoteLine.isNotEmpty()) remoteLine else "No remote link yet — tap globe to add",
+                                    color = if (remoteLine.isNotEmpty()) MacGreen else MacSubtle.copy(alpha = 0.75f),
                                     fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace
+                                    fontFamily = if (remoteLine.isNotEmpty()) FontFamily.Monospace else FontFamily.Default
+                                )
+                            }
+                            IconButton(onClick = { onEditRemote(dev) }) {
+                                Icon(
+                                    Icons.Default.Public,
+                                    "Remote Access",
+                                    tint = if (dev.hasRemote) MacGreen else MacAccent,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             IconButton(onClick = { onForgetDevice(dev) }) {
@@ -566,7 +663,7 @@ private fun HomeDevicesScreen(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                "Ensure your phone and MacBook Pro are on the same Wi-Fi network, or tap + to enter your Mac's IP address.",
+                                "Same Wi-Fi Macs appear here automatically. On mobile data or another Wi-Fi? Tap + above to link with Tailscale, DDNS (e.g. lea.familyds.com:1022), or a pasted Mac link.",
                                 color = MacSubtle,
                                 fontSize = 12.sp
                             )
@@ -602,14 +699,66 @@ private fun HomeDevicesScreen(
 @Composable
 private fun PairingDialog(
     device: MacDevice,
+    initialPin: String = "",
     client: MacClient,
     onDismiss: () -> Unit,
     onPaired: (MacDevice) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var pin by remember { mutableStateOf("") }
+    var pin by remember(initialPin) { mutableStateOf(initialPin) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    fun submitPair() {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            val (res, usedEp) = client.pairSmart(device, pin)
+            busy = false
+            if (res.ok && res.token.isNotEmpty()) {
+                val mergedMacs = (res.macs + device.macs).map { it.lowercase() }.distinct()
+                val lanHost = if (res.ip.isNotBlank() && AddressParser.isPrivateLanHost(res.ip)) res.ip else device.host
+                val lanPort = if (lanHost.isNotBlank()) res.port else device.port
+                val serverRemote = AddressParser.parseEndpoint(res.remoteAddress)
+                val finalRemoteHost = when {
+                    device.remoteHost.isNotBlank() -> device.remoteHost
+                    usedEp.isRemote -> usedEp.host
+                    serverRemote != null -> serverRemote.host
+                    else -> ""
+                }
+                val finalRemotePort = when {
+                    device.remoteHost.isNotBlank() -> device.effectiveRemotePort
+                    usedEp.isRemote -> usedEp.port
+                    serverRemote != null -> serverRemote.port
+                    else -> 0
+                }
+                val finalRemoteTls = when {
+                    device.remoteHost.isNotBlank() -> device.remoteUseTls
+                    usedEp.isRemote -> usedEp.useTls
+                    serverRemote != null -> serverRemote.useTls
+                    else -> false
+                }
+                onPaired(
+                    device.copy(
+                        id = mergedMacs.firstOrNull() ?: device.id,
+                        name = res.hostname.ifBlank { device.name },
+                        host = lanHost,
+                        port = lanPort,
+                        remoteHost = finalRemoteHost,
+                        remotePort = finalRemotePort,
+                        remoteUseTls = finalRemoteTls,
+                        broadcast = res.broadcast.ifBlank { device.broadcast },
+                        macs = mergedMacs,
+                        token = res.token,
+                        online = true
+                    )
+                )
+            } else {
+                error = res.error.ifBlank { "Pairing failed" }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -623,6 +772,14 @@ private fun PairingDialog(
                     "Enter the 6-digit Pairing Key shown in MAConnect's menu bar on your Mac (keys expire after 24 hours).",
                     fontSize = 13.sp
                 )
+                if (device.hasRemote) {
+                    Text(
+                        "Remote link: ${device.remoteDisplay}",
+                        color = MacGreen,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { if (it.length <= 8) pin = it },
@@ -642,30 +799,7 @@ private fun PairingDialog(
         confirmButton = {
             TextButton(
                 enabled = !busy,
-                onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        val res = client.pair(device.host, device.port, pin)
-                        busy = false
-                        if (res.ok && res.token.isNotEmpty()) {
-                            val mergedMacs = (res.macs + device.macs).map { it.lowercase() }.distinct()
-                            onPaired(
-                                device.copy(
-                                    id = mergedMacs.firstOrNull() ?: device.id,
-                                    name = res.hostname.ifBlank { device.name },
-                                    host = res.ip.ifBlank { device.host },
-                                    broadcast = res.broadcast.ifBlank { device.broadcast },
-                                    macs = mergedMacs,
-                                    token = res.token,
-                                    online = true
-                                )
-                            )
-                        } else {
-                            error = res.error.ifBlank { "Pairing failed" }
-                        }
-                    }
-                }
+                onClick = { submitPair() }
             ) {
                 Text(if (busy) "Pairing..." else "Pair", color = MacAccent, fontWeight = FontWeight.Bold)
             }
@@ -680,27 +814,66 @@ private fun PairingDialog(
 private fun ManualConnectDialog(
     client: MacClient,
     onDismiss: () -> Unit,
-    onFound: (MacDevice) -> Unit
+    onFound: (MacDevice, String) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var host by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("8765") }
-    var mac by remember { mutableStateOf("") }
+    var addressInput by remember { mutableStateOf("") }
+    var useHttps by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    fun handleInputChange(next: String) {
+        addressInput = next
+        val lower = next.trim().lowercase()
+        if (lower.startsWith("https://") || lower.startsWith("wss://")) {
+            useHttps = true
+        } else if (lower.startsWith("http://") || lower.startsWith("ws://")) {
+            useHttps = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MacSurface,
         titleContentColor = MacText,
         textContentColor = MacSubtle,
-        title = { Text("Add Mac Manually") },
+        title = { Text("Link a Mac") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Works on same Wi-Fi, mobile data, or different Wi-Fi. Paste a Pairing Link from your Mac, or enter a Tailscale IP / DDNS address:",
+                    fontSize = 12.sp
+                )
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                        if (clip.isBlank()) {
+                            error = "Clipboard is empty"
+                        } else {
+                            error = null
+                            val parsedLink = AddressParser.parsePairingLink(clip)
+                            if (parsedLink != null) {
+                                onFound(parsedLink.device, parsedLink.pin)
+                            } else {
+                                handleInputChange(clip)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.ContentPaste, null, tint = MacAccent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Paste Pairing Link from Mac", color = MacAccent, fontSize = 13.sp)
+                }
+
                 OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it },
-                    label = { Text("Mac IP Address (e.g. 192.168.3.241)") },
+                    value = addressInput,
+                    onValueChange = { handleInputChange(it) },
+                    label = { Text("Address or Pairing Link") },
+                    placeholder = { Text("lea.familyds.com:1022 or 100.x.y.z:8765", fontSize = 12.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MacText,
@@ -709,57 +882,181 @@ private fun ManualConnectDialog(
                         unfocusedBorderColor = MacBorder
                     )
                 )
-                OutlinedTextField(
-                    value = port,
-                    onValueChange = { port = it },
-                    label = { Text("Port") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MacText,
-                        unfocusedTextColor = MacText,
-                        focusedBorderColor = MacAccent,
-                        unfocusedBorderColor = MacBorder
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Use HTTPS / WSS", color = MacText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Turn ON only if using a Reverse Proxy with SSL", color = MacSubtle, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = useHttps,
+                        onCheckedChange = { useHttps = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = MacAccent)
                     )
-                )
-                OutlinedTextField(
-                    value = mac,
-                    onValueChange = { mac = it },
-                    label = { Text("Wi-Fi MAC (optional, for Wake-on-LAN)") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MacText,
-                        unfocusedTextColor = MacText,
-                        focusedBorderColor = MacAccent,
-                        unfocusedBorderColor = MacBorder
-                    )
-                )
+                }
+
                 error?.let { Text(it, color = MacRed, fontSize = 12.sp) }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = !busy && host.isNotBlank(),
+                enabled = !busy && addressInput.isNotBlank(),
                 onClick = {
-                    val h = host.trim()
-                    val p = port.trim().toIntOrNull() ?: 8765
+                    val trimmed = addressInput.trim()
+                    val parsedLink = AddressParser.parsePairingLink(trimmed)
+                    if (parsedLink != null) {
+                        onFound(parsedLink.device, parsedLink.pin)
+                        return@TextButton
+                    }
+                    val ep = AddressParser.parseEndpoint(trimmed, defaultPort = 8765, forceTls = useHttps)
+                    if (ep == null) {
+                        error = "Enter a valid host:port (e.g. lea.familyds.com:1022)"
+                        return@TextButton
+                    }
                     busy = true
                     error = null
                     scope.launch {
-                        val info = client.fetchInfo(h, p)
+                        val info = client.fetchInfo(ep)
                         busy = false
                         val device = info ?: MacDevice(
-                            id = mac.trim().lowercase().ifBlank { "$h:$p" },
-                            name = h,
-                            host = h,
-                            port = p,
-                            macs = listOfNotNull(mac.trim().lowercase().takeIf { it.isNotBlank() })
+                            id = "${ep.host}:${ep.port}",
+                            name = ep.host,
+                            host = if (ep.isRemote) "" else ep.host,
+                            port = if (ep.isRemote) 8765 else ep.port,
+                            remoteHost = if (ep.isRemote) ep.host else "",
+                            remotePort = if (ep.isRemote) ep.port else 0,
+                            remoteUseTls = ep.useTls
                         )
-                        onFound(device)
+                        onFound(device, "")
                     }
                 }
             ) {
                 Text(if (busy) "Checking..." else "Next", color = MacAccent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = MacSubtle) }
+        }
+    )
+}
+
+@Composable
+private fun EditRemoteDialog(
+    device: MacDevice,
+    client: MacClient,
+    onDismiss: () -> Unit,
+    onSave: (MacDevice) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var remoteInput by remember {
+        mutableStateOf(
+            if (device.hasRemote) "${device.remoteHost}:${device.effectiveRemotePort}" else ""
+        )
+    }
+    var useHttps by remember { mutableStateOf(device.remoteUseTls) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MacSurface,
+        titleContentColor = MacText,
+        textContentColor = MacSubtle,
+        title = { Text("Remote Access • ${device.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Add a Tailscale IP (100.x.y.z:8765) or DDNS port-forward (e.g. lea.familyds.com:1022). MAConnect uses Wi-Fi when at home and switches to Remote automatically on mobile data.",
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = remoteInput,
+                    onValueChange = { next ->
+                        remoteInput = next
+                        testResult = null
+                        val lower = next.trim().lowercase()
+                        if (lower.startsWith("https://") || lower.startsWith("wss://")) useHttps = true
+                        else if (lower.startsWith("http://") || lower.startsWith("ws://")) useHttps = false
+                    },
+                    label = { Text("Remote Address (host:port)") },
+                    placeholder = { Text("lea.familyds.com:1022", fontSize = 12.sp) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MacText,
+                        unfocusedTextColor = MacText,
+                        focusedBorderColor = MacAccent,
+                        unfocusedBorderColor = MacBorder
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Use HTTPS / WSS", color = MacText, fontSize = 13.sp)
+                    Switch(
+                        checked = useHttps,
+                        onCheckedChange = { useHttps = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = MacAccent)
+                    )
+                }
+                OutlinedButton(
+                    enabled = !testing && remoteInput.isNotBlank(),
+                    onClick = {
+                        val ep = AddressParser.parseEndpoint(remoteInput, defaultPort = 8765, forceTls = useHttps)
+                        if (ep == null) {
+                            testResult = false to "Invalid address format"
+                            return@OutlinedButton
+                        }
+                        testing = true
+                        testResult = null
+                        scope.launch {
+                            val ok = client.probeEndpoint(ep)
+                            testing = false
+                            testResult = if (ok) {
+                                true to "Connected! ${ep.displayLabel} is reachable."
+                            } else {
+                                false to "Could not reach ${ep.displayLabel}. Check Mac, port forward, or Tailscale."
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(if (testing) "Testing..." else "Test Remote Connection", color = MacAccent)
+                }
+                testResult?.let { (ok, msg) ->
+                    Text(msg, color = if (ok) MacGreen else MacRed, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val trimmed = remoteInput.trim()
+                    if (trimmed.isEmpty()) {
+                        onSave(device.copy(remoteHost = "", remotePort = 0, remoteUseTls = false))
+                    } else {
+                        val ep = AddressParser.parseEndpoint(trimmed, defaultPort = 8765, forceTls = useHttps)
+                        if (ep != null) {
+                            onSave(
+                                device.copy(
+                                    remoteHost = ep.host,
+                                    remotePort = ep.port,
+                                    remoteUseTls = ep.useTls
+                                )
+                            )
+                        } else {
+                            testResult = false to "Invalid address format"
+                        }
+                    }
+                }
+            ) {
+                Text("Save", color = MacAccent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
