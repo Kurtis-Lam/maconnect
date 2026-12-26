@@ -355,6 +355,14 @@ final class MaConnectServer: NSObject, ObservableObject, NetServiceDelegate {
         case "wake":
             SystemControl.shared.wakeDisplayAndSystem()
             return ["ok": true]
+        case "unlock":
+            let password = json["password"] as? String ?? ""
+            guard !password.isEmpty else {
+                return ["ok": false, "error": "Password is required"]
+            }
+            SystemControl.shared.unlockScreen(password: password)
+            DispatchQueue.main.async { self.lastEvent = "Wake & Unlock triggered from phone" }
+            return ["ok": true]
         case "volume_set":
             if let v = json["value"] as? Int { SystemControl.shared.setVolume(v) }
             else if let d = json["value"] as? Double { SystemControl.shared.setVolume(Int(d.rounded())) }
