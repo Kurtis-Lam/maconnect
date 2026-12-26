@@ -29,7 +29,7 @@ object WakeOnLan {
      *    to subnet broadcast, local Wi-Fi broadcast, 255.255.255.255, and direct unicast IP
      *    across UDP ports 9 and 7.
      * 2. Simultaneously polls POST /api/wake on the Mac so the instant macOS enters Dark Wake,
-     *    MaConnect fires IOPMAssertionDeclareUserActivity + caffeinate -u to turn the display ON!
+     *    MAConnect fires IOPMAssertionDeclareUserActivity + caffeinate -u to turn the display ON!
      */
     suspend fun wakeMac(
         device: MacDevice,
