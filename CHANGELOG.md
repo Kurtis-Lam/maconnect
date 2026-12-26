@@ -5,6 +5,17 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-26
+
+### Changed (Breaking)
+- Standardized naming across the entire repository from `maconnet` to **`maconnect` / `MAConnect`**:
+  - Built APK filename and artifact name: `maconnect-vX.Y.Z-debug.apk` / `maconnect-apk`.
+  - Android package, namespace, and `applicationId`: `com.maconnect` (`src/main/java/com/maconnect/`).
+  - Pairing deep-link scheme: `maconnect://...`.
+  - Bonjour / mDNS service type: `_maconnect._tcp.`.
+  - macOS bundle identifier (`com.maconnect.mac`), LaunchAgent (`com.maconnect.agent`), dispatch queues, and Android SharedPreferences.
+- **Note**: Because the Android `applicationId` changed from `com.maconnet` to `com.maconnect`, uninstall the old app once and install `maconnect-v2.0.0-debug.apk` from GitHub Releases. Existing GitHub signing secrets (`MACONNET_KEYSTORE_BASE64`, `MACONNET_KEYSTORE_PASSWORD`, alias `maconnet`) are intentionally kept unchanged so CI signing continues to work.
+
 ## [1.3.1] - 2026-12-26
 
 ### Fixed
