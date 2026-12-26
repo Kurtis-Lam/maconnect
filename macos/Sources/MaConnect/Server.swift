@@ -5,7 +5,7 @@ import CryptoKit
 final class ClientSession: Hashable {
     let id = UUID()
     let connection: NWConnection
-    let sendQueue = DispatchQueue(label: "com.maconnet.client.send.\(UUID().uuidString)")
+    let sendQueue = DispatchQueue(label: "com.maconnect.client.send.\(UUID().uuidString)")
     var isWebSocket = false
     var wantsScreen = false
     var pendingFrames = 0
@@ -26,7 +26,7 @@ final class MaConnectServer: NSObject, ObservableObject, NetServiceDelegate {
     @Published private(set) var connectedClients = 0
     @Published private(set) var lastEvent = "Ready"
 
-    private let serverQueue = DispatchQueue(label: "com.maconnet.server")
+    private let serverQueue = DispatchQueue(label: "com.maconnect.server")
     private var listener: NWListener?
     private var netService: NetService?
     private var sessions: [UUID: ClientSession] = [:]
@@ -110,7 +110,7 @@ final class MaConnectServer: NSObject, ObservableObject, NetServiceDelegate {
     private func publishBonjour(port: Int32) {
         netService?.stop()
         let net = NetworkInspector.snapshot()
-        let service = NetService(domain: "local.", type: "_maconnet._tcp.", name: net.hostname, port: port)
+        let service = NetService(domain: "local.", type: "_maconnect._tcp.", name: net.hostname, port: port)
         service.delegate = self
         var txt: [String: Data] = [
             "name": Data(net.hostname.utf8),
