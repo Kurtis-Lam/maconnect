@@ -19,8 +19,8 @@ Before finishing **any** code or feature change to this repository, you **MUST**
    - Summarize changes under `Added`, `Changed`, `Fixed`, or `Removed`.
 3. **Automated GitHub Release**:
    - Pushing to `main` triggers `.github/workflows/build.yml`.
-   - The workflow builds the signed Android APK (`gradle assembleDebug`) and the macOS app bundle (`macos/build_app.sh`), then checks whether tag `v<VERSION>` exists.
-   - If `v<VERSION>` does not exist yet, GitHub Actions automatically creates tag `v<VERSION>` and publishes a GitHub Release with the release notes from `CHANGELOG.md` and both `maconnet-v<VERSION>-debug.apk` and `MaConnect-v<VERSION>-macos.zip` attached.
+   - The workflow builds the signed Android APK (`gradle assembleDebug`), then checks whether tag `v<VERSION>` exists.
+   - If `v<VERSION>` does not exist yet, GitHub Actions automatically creates tag `v<VERSION>` and publishes a GitHub Release with the release notes from `CHANGELOG.md` and `maconnet-v<VERSION>-debug.apk` attached. (The macOS companion app is built locally via `./macos/install.sh` or `./macos/build_app.sh`.)
 
 ## Signing and In-App Updates (REQUIRED)
 
