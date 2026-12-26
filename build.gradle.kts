@@ -24,15 +24,15 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
     }
-    val keystorePath = System.getenv("MACONNET_KEYSTORE")
+    val keystorePath = System.getenv("MACONNECT_KEYSTORE")
     if (keystorePath != null) {
         signingConfigs {
             getByName("debug") {
                 storeFile = file(keystorePath)
                 storeType = "pkcs12"
-                storePassword = System.getenv("MACONNET_KEYSTORE_PASSWORD")
-                keyAlias = "maconnet"
-                keyPassword = System.getenv("MACONNET_KEYSTORE_PASSWORD")
+                storePassword = System.getenv("MACONNECT_KEYSTORE_PASSWORD")
+                keyAlias = "maconnect"
+                keyPassword = System.getenv("MACONNECT_KEYSTORE_PASSWORD")
             }
         }
     }
