@@ -241,7 +241,7 @@ struct MenuBarView: View {
                     }
 
                     HStack(spacing: 6) {
-                        TextField("e.g. lea.familyds.com:1022", text: $remoteDraft)
+                        TextField("e.g. mac.example.com:8765", text: $remoteDraft)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
                         Button(savedRemoteToast ? "Saved" : "Save") {
