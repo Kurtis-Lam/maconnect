@@ -27,18 +27,18 @@ jobs:
 
       - name: Decode signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.MACONNET_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.MACONNECT_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::MACONNET_KEYSTORE_BASE64 secret is not set"
+            echo "::error::MACONNECT_KEYSTORE_BASE64 secret is not set"
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/maconnet.p12"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/maconnect.p12"
 
       - name: Build Debug APK
         env:
-          MACONNET_KEYSTORE: ${{ runner.temp }}/maconnet.p12
-          MACONNET_KEYSTORE_PASSWORD: ${{ secrets.MACONNET_KEYSTORE_PASSWORD }}
+          MACONNECT_KEYSTORE: ${{ runner.temp }}/maconnect.p12
+          MACONNECT_KEYSTORE_PASSWORD: ${{ secrets.MACONNECT_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug
 
       - name: Prepare versioned APK
