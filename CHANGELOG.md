@@ -5,6 +5,16 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-26
+
+### Added
+- **Cross-Network & Mobile Data Linking**: `MacDevice` now stores both a local Wi-Fi endpoint and a separate Remote endpoint (`remoteHost`, `remotePort`, `remoteUseTls`) without overwriting your remote address with the Mac's private LAN IP.
+- **Smart Auto-Switching (`connectSmart`)**: Automatically connects over fast home Wi-Fi when available and seamlessly falls back to your Remote address (Tailscale, DDNS port-forwarding like `lea.familyds.com:1022`, or HTTPS/WSS Reverse Proxy) when on mobile data or away from home.
+- **One-Tap Pairing Links (`maconnet://...`)**: Added **Copy Pairing Link** and a **Remote Access** section (with automatic Tailscale IP detection and custom DDNS address saving) to the macOS menu bar app, plus `maconnet://` deep-link intent handling and a **Paste Pairing Link from Mac** button on Android.
+- **Edit Remote Access Dialog**: Added a globe icon on each saved Mac card on Android to add, edit, or test a remote address (`host:port` or `https://host:port`) without re-pairing.
+- **HTTPS / WSS Support**: Added TLS support in `MacClient` and a toggle in the Android linking dialogs for reverse proxies (such as Synology DSM Reverse Proxy).
+- **Beginner's Linking Guide**: Updated `README.md` with step-by-step instructions for Same Wi-Fi, Tailscale (anywhere-to-anywhere), and DDNS / Port Forwarding / Synology Reverse Proxy.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
