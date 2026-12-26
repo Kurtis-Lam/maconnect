@@ -5,6 +5,11 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.4] - 2026-12-26
+
+### Changed
+- Updated `AGENTS.md` to require automatically committing (one commit per file), bumping `VERSION.txt` / updating `CHANGELOG.md`, and pushing to `origin main` after every change.
+
 ## [1.1.3] - 2026-12-26
 
 ### Changed
