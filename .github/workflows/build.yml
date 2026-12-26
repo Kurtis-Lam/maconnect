@@ -1,4 +1,4 @@
-name: Build & Release MaConnect
+name: Build & Release MAConnect
 
 on:
   push:
@@ -94,7 +94,7 @@ jobs:
             echo "Release ${TAG} already exists; skipping release creation."
           else
             gh release create "$TAG" release-assets/* \
-              --title "MaConnect ${TAG}" \
+              --title "MAConnect ${TAG}" \
               --notes-file release_notes.md \
               --target "${{ github.sha }}"
           fi
