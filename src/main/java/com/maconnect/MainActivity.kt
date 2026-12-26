@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import android.app.Activity
 import android.content.ClipboardManager
@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         val data = intent?.dataString
-        if (!data.isNullOrBlank() && data.startsWith("maconnet://", ignoreCase = true)) {
+        if (!data.isNullOrBlank() && data.startsWith("maconnect://", ignoreCase = true)) {
             incomingLink.value = data
         }
     }
