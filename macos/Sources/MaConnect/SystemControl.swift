@@ -65,6 +65,11 @@ final class SystemControl {
     static let shared = SystemControl()
 
     private let inputQueue = DispatchQueue(label: "com.maconnet.input", qos: .userInteractive)
+    private let wakeStateQueue = DispatchQueue(label: "com.maconnet.wake")
+    private var wakeSystemAssertionID: IOPMAssertionID = 0
+    private var wakeDisplayAssertionID: IOPMAssertionID = 0
+    private var wakeReleaseWorkItem: DispatchWorkItem?
+    private var wakeCaffeinateProc: Process?
     private var leftButtonDown = false
     private var rightButtonDown = false
     private var middleButtonDown = false
@@ -102,33 +107,123 @@ final class SystemControl {
         _ = CGRequestScreenCaptureAccess()
     }
 
-    // MARK: - Wake Engine (Dark Wake -> Full Display Wake)
+    // MARK: - Wake Engine (Dark Wake / Closed-Lid -> Full Wake & Stay Awake)
 
     func wakeDisplayAndSystem() {
         // 1. IOKit User Activity assertion promotes Dark Wake to Full Wake & turns display on
-        var assertionID: IOPMAssertionID = 0
+        var activityID: IOPMAssertionID = 0
         _ = IOPMAssertionDeclareUserActivity(
             "MAConnect Remote Wake" as CFString,
             kIOPMUserActiveLocal,
-            &assertionID
+            &activityID
         )
 
-        // 2. caffeinate -u -t 5 reliably wakes Apple Silicon displays even after sleep/lid states
-        DispatchQueue.global(qos: .userInitiated).async {
+        // 2. Hold system & display sleep assertions for 120s so closed-lid Macs don't re-sleep
+        wakeStateQueue.async {
+            self.wakeReleaseWorkItem?.cancel()
+
+            if self.wakeSystemAssertionID == 0 {
+                var sysID: IOPMAssertionID = 0
+                if IOPMAssertionCreateWithName(
+                    kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+                    IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                    "MAConnect Remote Wake (System)" as CFString,
+                    &sysID
+                ) == kIOReturnSuccess {
+                    self.wakeSystemAssertionID = sysID
+                }
+            }
+
+            if self.wakeDisplayAssertionID == 0 {
+                var dispID: IOPMAssertionID = 0
+                if IOPMAssertionCreateWithName(
+                    kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                    IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                    "MAConnect Remote Wake (Display)" as CFString,
+                    &dispID
+                ) == kIOReturnSuccess {
+                    self.wakeDisplayAssertionID = dispID
+                }
+            }
+
+            let releaseItem = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                if self.wakeSystemAssertionID != 0 {
+                    IOPMAssertionRelease(self.wakeSystemAssertionID)
+                    self.wakeSystemAssertionID = 0
+                }
+                if self.wakeDisplayAssertionID != 0 {
+                    IOPMAssertionRelease(self.wakeDisplayAssertionID)
+                    self.wakeDisplayAssertionID = 0
+                }
+            }
+            self.wakeReleaseWorkItem = releaseItem
+            self.wakeStateQueue.asyncAfter(deadline: .now() + 120.0, execute: releaseItem)
+
+            // 3. caffeinate -d -i -s -u -t 120 keeps Apple Silicon Macs awake after dark/lid wake
+            if let existing = self.wakeCaffeinateProc, existing.isRunning {
+                existing.terminate()
+            }
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
-            proc.arguments = ["-u", "-t", "5"]
+            proc.arguments = ["-d", "-i", "-s", "-u", "-t", "120"]
             proc.standardOutput = Pipe()
             proc.standardError = Pipe()
             try? proc.run()
+            self.wakeCaffeinateProc = proc
         }
 
-        // 3. Subtle cursor nudge to guarantee HID activity registration
+        // 4. Subtle cursor nudge to guarantee HID activity registration
         inputQueue.async {
             let pos = self.currentCursorPosition()
             if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: pos, mouseButton: .left) {
                 move.post(tap: .cghidEventTap)
             }
+        }
+    }
+
+    func unlockScreen(password: String) {
+        guard !password.isEmpty else { return }
+        wakeDisplayAndSystem()
+
+        inputQueue.async {
+            // Allow display and loginwindow/lock screen to wake up and accept input
+            usleep(900_000)
+
+            // Dismiss screensaver / clock overlay so password input is focused
+            let pos = self.currentCursorPosition()
+            if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: pos, mouseButton: .left) {
+                move.post(tap: .cghidEventTap)
+            }
+            self.postKeyCode(49, flags: [], action: "tap") // Space
+            usleep(650_000)
+
+            // Clear any stray text in the password field
+            self.postKeyCode(0, flags: .maskCommand, action: "tap") // Cmd+A
+            usleep(60_000)
+            self.postKeyCode(51, flags: [], action: "tap") // Delete
+            usleep(120_000)
+
+            // Type password using virtual keycodes (more reliable than Unicode on macOS Lock Screen)
+            for ch in password {
+                if let (code, shift) = Self.asciiKeyCode(for: ch) {
+                    let flags: CGEventFlags = shift ? [.maskShift] : []
+                    self.postKeyCode(code, flags: flags, action: "tap")
+                } else {
+                    let utf16 = Array(String(ch).utf16)
+                    if let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+                       let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) {
+                        down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+                        up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+                        down.post(tap: .cghidEventTap)
+                        up.post(tap: .cghidEventTap)
+                    }
+                }
+                usleep(30_000)
+            }
+
+            usleep(180_000)
+            self.postKeyCode(36, flags: [], action: "tap") // Return
         }
     }
 
@@ -386,6 +481,23 @@ final class SystemControl {
             }
         }
         return flags
+    }
+
+    private static let shiftedCharMap: [Character: Character] = [
+        "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+        "_": "-", "+": "=", "{": "[", "}": "]", "|": "\\", ":": ";", "\"": "'", "<": ",", ">": ".", "?": "/", "~": "`"
+    ]
+
+    private static func asciiKeyCode(for ch: Character) -> (CGKeyCode, Bool)? {
+        if let unshifted = shiftedCharMap[ch], let code = keyCodeMap[String(unshifted)] {
+            return (code, true)
+        }
+        let s = String(ch)
+        if s.count == 1, let code = keyCodeMap[s.lowercased()] {
+            let isUpper = ch.isUppercase
+            return (code, isUpper)
+        }
+        return nil
     }
 
     private static let keyCodeMap: [String: CGKeyCode] = [
