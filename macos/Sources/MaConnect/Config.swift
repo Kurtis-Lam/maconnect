@@ -8,6 +8,7 @@ struct MacConfig: Codable {
     var pinExpiresAt: Date
     var tokens: [String: String]
     var autoApproveLocal: Bool
+    var remoteAddress: String?
 
     static let pairingKeyTTL: TimeInterval = 24 * 60 * 60 // 24 hours
 
@@ -23,7 +24,8 @@ struct MacConfig: Codable {
             pinCreatedAt: now,
             pinExpiresAt: now.addingTimeInterval(pairingKeyTTL),
             tokens: [:],
-            autoApproveLocal: false
+            autoApproveLocal: false,
+            remoteAddress: nil
         )
     }
 
@@ -39,6 +41,7 @@ struct MacConfig: Codable {
 struct NetworkSnapshot {
     let hostname: String
     let ip: String
+    let tailscaleIp: String
     let broadcast: String
     let macs: [String]
     let primaryMac: String
@@ -77,6 +80,48 @@ final class ConfigStore: ObservableObject {
     var pinRemainingSeconds: Int { config.pinRemainingSeconds }
     var autoApproveLocal: Bool { config.autoApproveLocal }
     var pairedDeviceCount: Int { config.tokens.count }
+    var remoteAddress: String { (config.remoteAddress ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func setRemoteAddress(_ value: String) {
+        queue.sync {
+            var next = config
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            next.remoteAddress = trimmed.isEmpty ? nil : trimmed
+            saveLocked(next)
+            DispatchQueue.main.async { self.config = next }
+        }
+    }
+
+    func effectiveRemoteAddress(tailscaleIp: String) -> String {
+        let custom = remoteAddress
+        if !custom.isEmpty { return custom }
+        if !tailscaleIp.isEmpty { return "\(tailscaleIp):\(port)" }
+        return ""
+    }
+
+    func buildShareLink(net: NetworkSnapshot) -> String {
+        var items: [URLQueryItem] = []
+        if !isPinExpired {
+            items.append(URLQueryItem(name: "pin", value: pin))
+        }
+        if !net.primaryMac.isEmpty {
+            items.append(URLQueryItem(name: "mac", value: net.primaryMac))
+        }
+        if !net.broadcast.isEmpty {
+            items.append(URLQueryItem(name: "bcast", value: net.broadcast))
+        }
+        items.append(URLQueryItem(name: "name", value: net.hostname))
+        let remote = effectiveRemoteAddress(tailscaleIp: net.tailscaleIp)
+        if !remote.isEmpty {
+            items.append(URLQueryItem(name: "remote", value: remote))
+        }
+        var comps = URLComponents()
+        comps.scheme = "maconnet"
+        comps.host = net.ip
+        comps.port = port
+        comps.queryItems = items
+        return comps.string ?? "maconnet://\(net.ip):\(port)"
+    }
 
     func regeneratePin() {
         queue.sync {
@@ -204,10 +249,24 @@ enum NetworkInspector {
             }
         }
 
-        // Prefer en0 (Wi-Fi on MacBook Pro), then any active en*, then any non-loopback interface
+        // Detect Tailscale IPv4 address (CGNAT 100.64.0.0/10, typically on utun*)
+        let tailscaleIp: String = {
+            for (iface, entry) in ipMap.sorted(by: { $0.key < $1.key }) {
+                let octets = entry.ip.split(separator: ".").compactMap { Int($0) }
+                if octets.count == 4 && octets[0] == 100 && (64...127).contains(octets[1]) {
+                    if iface.hasPrefix("utun") || !iface.hasPrefix("en") {
+                        return entry.ip
+                    }
+                }
+            }
+            return ""
+        }()
+
+        // Prefer en0 (Wi-Fi on MacBook Pro), then any active en*, then any non-loopback non-Tailscale interface
         let preferredInterface: String? = {
             if ipMap["en0"] != nil { return "en0" }
             if let en = ipMap.keys.filter({ $0.hasPrefix("en") }).sorted().first { return en }
+            if let other = ipMap.keys.filter({ ipMap[$0]?.ip != tailscaleIp }).sorted().first { return other }
             return ipMap.keys.sorted().first
         }()
 
@@ -231,6 +290,7 @@ enum NetworkInspector {
         return NetworkSnapshot(
             hostname: hostname,
             ip: chosenIP,
+            tailscaleIp: tailscaleIp,
             broadcast: chosenBroadcast,
             macs: orderedMacs,
             primaryMac: orderedMacs.first ?? "",
