@@ -108,7 +108,7 @@ final class SystemControl {
         // 1. IOKit User Activity assertion promotes Dark Wake to Full Wake & turns display on
         var assertionID: IOPMAssertionID = 0
         _ = IOPMAssertionDeclareUserActivity(
-            "MaConnect Remote Wake" as CFString,
+            "MAConnect Remote Wake" as CFString,
             kIOPMUserActiveLocal,
             &assertionID
         )
