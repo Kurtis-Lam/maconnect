@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum LaunchAgentManager {
     private static var plistURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/LaunchAgents/com.maconnet.agent.plist")
+            .appendingPathComponent("Library/LaunchAgents/com.maconnect.agent.plist")
     }
 
     static var isEnabled: Bool {
@@ -73,7 +73,7 @@ enum LaunchAgentManager {
                 : (Bundle.main.executablePath ?? appBinary)
 
             let plist: [String: Any] = [
-                "Label": "com.maconnet.agent",
+                "Label": "com.maconnect.agent",
                 "ProgramArguments": [execPath],
                 "RunAtLoad": true,
                 "KeepAlive": true,
