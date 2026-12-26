@@ -434,7 +434,7 @@ private fun HomeDevicesScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("MaConnect", color = MacText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("MAConnect", color = MacText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text("Remote Control & Wake-on-LAN • v$version", color = MacSubtle, fontSize = 12.sp)
             }
             Row {
@@ -560,7 +560,7 @@ private fun HomeDevicesScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                if (saved.isEmpty()) "Looking for MaConnect on your Mac..." else "All nearby Macs are paired.",
+                                if (saved.isEmpty()) "Looking for MAConnect on your Mac..." else "All nearby Macs are paired.",
                                 color = MacText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium
@@ -620,7 +620,7 @@ private fun PairingDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Enter the 6-digit Pairing Key shown in MaConnect's menu bar on your Mac (keys expire after 24 hours).",
+                    "Enter the 6-digit Pairing Key shown in MAConnect's menu bar on your Mac (keys expire after 24 hours).",
                     fontSize = 13.sp
                 )
                 OutlinedTextField(
