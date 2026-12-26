@@ -357,6 +357,16 @@ class MacClient {
         }.getOrDefault(false)
     }
 
+    suspend fun unlockMac(device: MacDevice, password: String): Boolean {
+        val resp = postAction(
+            device,
+            JSONObject()
+                .put("type", "unlock")
+                .put("password", password)
+        ) ?: return false
+        return resp.optBoolean("ok", false)
+    }
+
     suspend fun refreshStatus(device: MacDevice): MacStatus? = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder()
