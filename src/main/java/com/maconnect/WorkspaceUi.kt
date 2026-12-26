@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
