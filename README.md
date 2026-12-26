@@ -15,24 +15,33 @@ Control your entire **MacBook Pro** from your **Android** device over local Wi-F
 
 ## Installation
 
-### 1. Install on macOS
+### 1. Build & Install on macOS
 
-**Option A — Build & install from source (recommended):**
+GitHub Releases only ship the Android APK — build the macOS companion app locally from source:
+
+**Requirements:**
+- macOS 13 (Ventura) or newer
+- Xcode Command Line Tools (`xcode-select --install` if not already installed)
+
+**Build, install, and auto-start:**
 ```bash
-git clone https://github.com/Kurtis-Lam/maconnet.git
-cd maconnet
+git clone https://github.com/Kurtis-Lam/maconnect.git
+cd maconnect
 ./macos/install.sh
 ```
-This builds `MaConnect.app`, installs it into `/Applications/MaConnect.app`, sets up a LaunchAgent to start automatically at login, and launches it in your menu bar.
+This builds `MaConnect.app`, installs it into `/Applications/MaConnect.app`, registers a LaunchAgent so it starts automatically at login, and launches it in your menu bar.
 
-**Option B — Download from GitHub Releases:**
-Download `MaConnect-vX.Y.Z-macos.zip` from [Releases](https://github.com/Kurtis-Lam/maconnet/releases/latest), unzip, drag `MaConnect.app` into `/Applications`, and launch it.
+**Build only (without auto-start LaunchAgent):**
+```bash
+./macos/build_app.sh
+```
+This outputs `macos/dist/MaConnect.app`, which you can drag into `/Applications` and open manually.
 
-Grant **Accessibility** (for mouse/keyboard control) and **Screen Recording** (for live screen viewing) from the MaConnect menu bar popover.
+On first launch, grant **Accessibility** (for mouse/keyboard control) and **Screen Recording** (for live screen viewing) from the MaConnect menu bar popover.
 
 ### 2. Install on Android
 
-Download `maconnet-vX.Y.Z-debug.apk` from [Releases](https://github.com/Kurtis-Lam/maconnet/releases/latest) and install it on your Android phone.
+Download `maconnet-vX.Y.Z-debug.apk` from [Releases](https://github.com/Kurtis-Lam/maconnect/releases/latest) and install it on your Android phone.
 
 1. Make sure your phone and MacBook Pro are on the same Wi-Fi network.
 2. Open **MaConnect** on Android — your Mac appears automatically under **Nearby on Wi-Fi**.
