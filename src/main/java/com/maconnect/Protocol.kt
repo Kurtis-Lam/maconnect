@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -103,7 +103,7 @@ object AddressParser {
 
     fun parsePairingLink(raw: String): ParsedPairingLink? {
         val trimmed = raw.trim()
-        if (!trimmed.startsWith("maconnet://", ignoreCase = true)) return null
+        if (!trimmed.startsWith("maconnect://", ignoreCase = true)) return null
         val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
         val primaryHost = uri.host?.trim().orEmpty()
         if (primaryHost.isBlank()) return null
