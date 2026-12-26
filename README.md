@@ -12,7 +12,7 @@ Control your entire **MacBook Pro** from your **Android** device — on **home W
 - **Precision Trackpad**: Built-in trackpad below the keyboard (plus a dedicated full-screen Trackpad tab) with cursor acceleration, 1/2-finger clicks, smooth 2-finger scrolling, drag lock, and 3-finger macOS Desktops / Mission Control gestures.
 - **System Controls**: Media playback, volume slider & mute, display brightness, Dark Mode toggle, Lock Screen, Sleep Display, Sleep Mac, Restart, Shut Down, and live battery/CPU/memory stats.
 - **Apps & Terminal**: Switch/quit running apps, launch any installed Mac app, and run `zsh` commands remotely.
-- **24-Hour Expiring Pairing Keys**: Secure 6-digit pairing keys generated on your Mac that automatically expire after 24 hours (see [pairing-key.example.json](pairing-key.example.json)).
+- **24-Hour Expiring Pairing Keys**: Secure 6-digit pairing keys generated on your Mac that automatically expire after 24 hours.
 - **Auto-Discovery & In-App Updates**: Automatic Bonjour (`_maconnect._tcp.`) Wi-Fi discovery and forced GitHub Release self-updates for the Android APK.
 
 ---
