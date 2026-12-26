@@ -5,6 +5,16 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Wake & Unlock** button in the Controls tab: wakes your Mac (including extended closed-lid Wi-Fi retry bursts up to ~38s), holds it awake for 2 minutes, prompts for your login password via a masked dialog (never stored on device), types the password using virtual keycodes on the macOS Lock Screen, and presses Return.
+- `POST /api/action` `unlock` endpoint on the macOS companion app (requires valid pairing token).
+
+### Improved
+- Upgraded `SystemControl.wakeDisplayAndSystem()` to hold persistent IOKit `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` assertions plus `caffeinate -d -i -s -u -t 120` so closed-lid Macs do not immediately re-sleep after Dark Wake.
+- Extended `WakeOnLan.wakeMac()` polling from ~18s (12 attempts) to ~38s (24 attempts) with clearer guidance for closed-lid / battery wake behavior.
+
 ## [1.1.4] - 2026-12-26
 
 ### Changed
