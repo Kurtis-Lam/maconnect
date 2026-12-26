@@ -5,6 +5,15 @@ All notable changes to **MaConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-26
+
+### Changed
+- Simplified trackpad controls by removing the bottom Left Click, Drag, and Right Click button bar and adding a compact floating **Drag / Drop** toggle button in the corner (click with 1-finger press/tap or right-click with 2-finger click).
+- Made trackpad tap slop (`12dp` / `320ms`) and 3/4-finger swipe threshold (`28dp`) density-aware for consistent response across screen densities and compact workspace height.
+
+### Fixed
+- Fixed 3/4-finger swipe gestures (Spaces switching, Mission Control, App Exposé) triggering accidental 2-finger scrolling while fingers land or lift off by adding a short 2-finger scroll grace period, locking out scroll once 3+ pointers are detected, and ignoring newly landed pointer delta spikes.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
