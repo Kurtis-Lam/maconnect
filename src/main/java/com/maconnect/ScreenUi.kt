@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
