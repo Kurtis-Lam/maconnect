@@ -2,9 +2,12 @@
 
 Instructions for AI coding agents and LLMs working on **MAConnect** (`Kurtis-Lam/maconnect`).
 
-## Commit Rules (REQUIRED)
+## Commit & Push Rules (REQUIRED)
 
-- **One commit per file**: Whenever making changes to this repository, write a separate, descriptive git commit for **each** modified, added, or deleted file instead of batching multiple files into a single commit.
+- **Always auto-commit, bump, and push**: After finishing **any** change to this repository, you **MUST** automatically:
+  1. Bump `VERSION.txt` and add a matching section to `CHANGELOG.md`.
+  2. Commit **each** modified, added, or deleted file in a separate, descriptive git commit (**one commit per file** — never batch multiple files into a single commit).
+  3. Push to `origin main` so GitHub Actions builds and publishes the new release.
 
 ## Release & Versioning Rules (REQUIRED)
 
