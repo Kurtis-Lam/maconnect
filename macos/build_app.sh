@@ -7,7 +7,7 @@ VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION.txt")"
 DIST_DIR="$MACOS_DIR/dist"
 APP_BUNDLE="$DIST_DIR/MaConnect.app"
 
-echo "Building MaConnect v${VERSION} for macOS..."
+echo "Building MAConnect v${VERSION} for macOS..."
 cd "$MACOS_DIR"
 SCRATCH_DIR="${TMPDIR:-/tmp}/maconnet-swift-build"
 swift build -c release --scratch-path "$SCRATCH_DIR"
@@ -33,9 +33,9 @@ cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>MaConnect</string>
+    <string>MAConnect</string>
     <key>CFBundleDisplayName</key>
-    <string>MaConnect</string>
+    <string>MAConnect</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -49,7 +49,7 @@ cat > "$STAGE_BUNDLE/Contents/Info.plist" <<EOF
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>MaConnect listens on your local Wi-Fi network so your Android phone can control your Mac and wake it from sleep.</string>
+    <string>MAConnect listens on your local Wi-Fi network so your Android phone can control your Mac and wake it from sleep.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_maconnet._tcp</string>
