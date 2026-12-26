@@ -281,7 +281,7 @@ final class MaConnectServer: NSObject, ObservableObject, NetServiceDelegate {
             case .expired:
                 sendHTTPJSON(session: session, status: "403 Forbidden", object: [
                     "ok": false,
-                    "error": "Pairing key expired (24h limit). Generate a new key in MaConnect on your Mac."
+                    "error": "Pairing key expired (24h limit). Generate a new key in MAConnect on your Mac."
                 ])
             case .invalid:
                 sendHTTPJSON(session: session, status: "403 Forbidden", object: [
