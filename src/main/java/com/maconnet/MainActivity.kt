@@ -1,0 +1,722 @@
+package com.maconnet
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DesktopMac
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class ControlTab(val label: String, val icon: ImageVector) {
+    SCREEN("Screen", Icons.Default.DesktopMac),
+    TRACKPAD("Trackpad", Icons.Default.TouchApp),
+    CONTROLS("Controls", Icons.Default.Tune),
+    APPS("Apps", Icons.Default.Apps),
+    TERMINAL("Terminal", Icons.Default.Terminal)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = MacAccent,
+                    onPrimary = Color.Black,
+                    background = MacBg,
+                    surface = MacSurface,
+                    onBackground = MacText,
+                    onSurface = MacText
+                )
+            ) {
+                UpdateGate(this) {
+                    MaConnectApp()
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MaConnectApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val store = remember { SavedMacStore(context) }
+    val discovery = remember { MacDiscovery(context) }
+    val client = remember { MacClient() }
+
+    val savedDevices by store.devices.collectAsState()
+    val discoveredDevices by discovery.discovered.collectAsState()
+    val scanning by discovery.scanning.collectAsState()
+    val connected by client.connected.collectAsState()
+    val connectionNote by client.connectionNote.collectAsState()
+
+    var activeDevice by remember { mutableStateOf<MacDevice?>(null) }
+    var activeTab by remember { mutableStateOf(ControlTab.SCREEN) }
+    var showKeyboardSheet by remember { mutableStateOf(false) }
+
+    var pairingTarget by remember { mutableStateOf<MacDevice?>(null) }
+    var showManualDialog by remember { mutableStateOf(false) }
+
+    var wakeProgress by remember { mutableStateOf(WakeProgress()) }
+    var homeWakeTargetId by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        discovery.start()
+        onDispose {
+            discovery.stop()
+            client.disconnect()
+        }
+    }
+
+    // Whenever a discovered Mac matches a saved Mac, update its IP/MAC/broadcast seamlessly
+    LaunchedEffect(discoveredDevices) {
+        discoveredDevices.forEach { d ->
+            val match = savedDevices.find {
+                it.id == d.id || (it.primaryMac.isNotEmpty() && it.primaryMac.equals(d.primaryMac, ignoreCase = true))
+            }
+            if (match != null && (match.host != d.host || match.broadcast != d.broadcast || match.macs != d.macs)) {
+                store.save(match.copy(host = d.host, port = d.port, macs = (d.macs + match.macs).distinct(), broadcast = d.broadcast, name = d.name))
+            }
+        }
+    }
+
+    fun openDevice(dev: MacDevice) {
+        if (!dev.isPaired) {
+            pairingTarget = dev
+            return
+        }
+        activeDevice = dev
+        wakeProgress = WakeProgress()
+        client.connect(dev)
+        scope.launch {
+            client.refreshStatus(dev)?.let { s ->
+                val updated = dev.copy(
+                    name = s.hostname.ifBlank { dev.name },
+                    host = s.ip.ifBlank { dev.host },
+                    broadcast = s.broadcast.ifBlank { dev.broadcast },
+                    macs = (s.macs + dev.macs).distinct()
+                )
+                store.save(updated)
+                activeDevice = updated
+            }
+        }
+    }
+
+    fun triggerWake(dev: MacDevice, autoConnectAfter: Boolean) {
+        homeWakeTargetId = dev.id
+        scope.launch {
+            val woke = WakeOnLan.wakeMac(dev, client) { progress ->
+                wakeProgress = progress
+            }
+            if (woke && autoConnectAfter && dev.isPaired) {
+                delay(400)
+                if (activeDevice?.id == dev.id) {
+                    client.connect(dev)
+                    client.refreshStatus(dev)
+                }
+            }
+        }
+    }
+
+    val current = activeDevice
+    if (current == null) {
+        HomeDevicesScreen(
+            saved = savedDevices,
+            discovered = discoveredDevices,
+            scanning = scanning,
+            wakeTargetId = homeWakeTargetId,
+            wakeProgress = wakeProgress,
+            onRefreshDiscovery = { discovery.start() },
+            onManualAdd = { showManualDialog = true },
+            onSelectDevice = { openDevice(it) },
+            onWakeDevice = { triggerWake(it, autoConnectAfter = false) },
+            onForgetDevice = { store.remove(it.id) }
+        )
+    } else {
+        BackHandler {
+            client.disconnect()
+            activeDevice = null
+        }
+
+        Scaffold(
+            containerColor = MacBg,
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MacSurface)
+                        .statusBarsPadding()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            client.disconnect()
+                            activeDevice = null
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MacText)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(current.name, color = MacText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (connected) MacGreen else MacAmber)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (connected) "${current.host} • Live" else connectionNote,
+                                    color = MacSubtle,
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        IconButton(onClick = { triggerWake(current, autoConnectAfter = true) }) {
+                            Icon(Icons.Default.Bolt, "Wake Mac", tint = MacAccent)
+                        }
+                        IconButton(onClick = { showKeyboardSheet = true }) {
+                            Icon(Icons.Default.Keyboard, "Keyboard", tint = MacText)
+                        }
+                    }
+                    if (!connected && wakeProgress.message.isNotEmpty()) {
+                        Text(
+                            wakeProgress.message,
+                            color = if (wakeProgress.phase == WakePhase.AWAKE) MacGreen else MacAccent,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                        )
+                    }
+                }
+            },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = MacSurface,
+                    modifier = Modifier.navigationBarsPadding()
+                ) {
+                    ControlTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            icon = { Icon(tab.icon, tab.label) },
+                            label = { Text(tab.label, fontSize = 10.sp, maxLines = 1) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MacAccent,
+                                selectedTextColor = MacAccent,
+                                unselectedIconColor = MacSubtle,
+                                unselectedTextColor = MacSubtle,
+                                indicatorColor = MacSurfaceAlt
+                            )
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                when (activeTab) {
+                    ControlTab.SCREEN -> ScreenControlTab(
+                        device = current,
+                        client = client,
+                        onOpenKeyboard = { showKeyboardSheet = true },
+                        onWakeClick = { triggerWake(current, autoConnectAfter = true) }
+                    )
+                    ControlTab.TRACKPAD -> TrackpadControlTab(
+                        client = client,
+                        onOpenKeyboard = { showKeyboardSheet = true }
+                    )
+                    ControlTab.CONTROLS -> ControlsTab(
+                        device = current,
+                        client = client,
+                        wakeProgress = wakeProgress,
+                        onWakeClick = { triggerWake(current, autoConnectAfter = true) }
+                    )
+                    ControlTab.APPS -> AppsTab(device = current, client = client)
+                    ControlTab.TERMINAL -> TerminalTab(device = current, client = client)
+                }
+            }
+        }
+
+        if (showKeyboardSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showKeyboardSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = MacSurface
+            ) {
+                KeyboardPanel(device = current, client = client)
+            }
+        }
+    }
+
+    // Pairing Key Dialog
+    pairingTarget?.let { target ->
+        PairingDialog(
+            device = target,
+            client = client,
+            onDismiss = { pairingTarget = null },
+            onPaired = { paired ->
+                store.save(paired)
+                pairingTarget = null
+                openDevice(paired)
+            }
+        )
+    }
+
+    // Manual Host Dialog
+    if (showManualDialog) {
+        ManualConnectDialog(
+            client = client,
+            onDismiss = { showManualDialog = false },
+            onFound = { dev ->
+                showManualDialog = false
+                pairingTarget = dev
+            }
+        )
+    }
+}
+
+@Composable
+private fun HomeDevicesScreen(
+    saved: List<MacDevice>,
+    discovered: List<MacDevice>,
+    scanning: Boolean,
+    wakeTargetId: String?,
+    wakeProgress: WakeProgress,
+    onRefreshDiscovery: () -> Unit,
+    onManualAdd: () -> Unit,
+    onSelectDevice: (MacDevice) -> Unit,
+    onWakeDevice: (MacDevice) -> Unit,
+    onForgetDevice: (MacDevice) -> Unit
+) {
+    val context = LocalContext.current
+    val version = remember { AppUpdater.currentVersion(context) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MacBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("MaConnect", color = MacText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Remote Control & Wake-on-LAN • v$version", color = MacSubtle, fontSize = 12.sp)
+            }
+            Row {
+                IconButton(onClick = onRefreshDiscovery) {
+                    Icon(Icons.Default.Refresh, "Scan Wi-Fi", tint = MacAccent)
+                }
+                IconButton(onClick = onManualAdd) {
+                    Icon(Icons.Default.Add, "Manual IP", tint = MacText)
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (saved.isNotEmpty()) {
+                item {
+                    Text("MY MACS", color = MacSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                items(saved, key = { "saved-${it.id}" }) { dev ->
+                    val isOnline = discovered.any {
+                        it.id == dev.id || (it.host == dev.host && it.port == dev.port)
+                    }
+                    val thisWaking = wakeTargetId == dev.id &&
+                        (wakeProgress.phase == WakePhase.SENDING_WOL || wakeProgress.phase == WakePhase.WAKING_DISPLAY)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MacSurface)
+                            .border(1.dp, if (isOnline) MacAccent.copy(alpha = 0.5f) else MacBorder, RoundedCornerShape(18.dp))
+                            .clickable { onSelectDevice(dev) }
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.DesktopMac, null, tint = if (isOnline) MacAccent else MacSubtle, modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(dev.name, color = MacText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${dev.host}:${dev.port}" + if (dev.primaryMac.isNotEmpty()) " • ${dev.primaryMac.uppercase()}" else "",
+                                    color = MacSubtle,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            IconButton(onClick = { onForgetDevice(dev) }) {
+                                Icon(Icons.Default.Delete, "Forget", tint = MacSubtle, modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { onWakeDevice(dev) },
+                                enabled = !thisWaking,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = MacAccent, contentColor = Color.Black),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                if (thisWaking) {
+                                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                } else {
+                                    Icon(Icons.Default.Bolt, null, Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (thisWaking) "Waking..." else "Wake Mac", fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = { onSelectDevice(dev) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(if (isOnline) "Control Now" else "Open", color = MacText)
+                            }
+                        }
+
+                        if (wakeTargetId == dev.id && wakeProgress.message.isNotEmpty()) {
+                            Text(
+                                wakeProgress.message,
+                                color = when (wakeProgress.phase) {
+                                    WakePhase.AWAKE -> MacGreen
+                                    WakePhase.TIMEOUT -> MacAmber
+                                    else -> MacAccent
+                                },
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Discovered unpaired Macs
+            val unpaired = discovered.filter { d ->
+                saved.none { s -> s.id == d.id || (s.host == d.host && s.port == d.port) }
+            }
+
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    Text("NEARBY ON WI-FI", color = MacSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    if (scanning) {
+                        CircularProgressIndicator(color = MacAccent, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
+
+            if (unpaired.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MacSurface)
+                            .border(1.dp, MacBorder, RoundedCornerShape(16.dp))
+                            .padding(18.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (saved.isEmpty()) "Looking for MaConnect on your Mac..." else "All nearby Macs are paired.",
+                                color = MacText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                "Ensure your phone and MacBook Pro are on the same Wi-Fi network, or tap + to enter your Mac's IP address.",
+                                color = MacSubtle,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(unpaired, key = { "disc-${it.id}" }) { dev ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MacSurface)
+                            .border(1.dp, MacAccent.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                            .clickable { onSelectDevice(dev) }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.DesktopMac, null, tint = MacAccent, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(dev.name, color = MacText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${dev.host}:${dev.port}", color = MacSubtle, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        Text("Pair", color = MacAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairingDialog(
+    device: MacDevice,
+    client: MacClient,
+    onDismiss: () -> Unit,
+    onPaired: (MacDevice) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MacSurface,
+        titleContentColor = MacText,
+        textContentColor = MacSubtle,
+        title = { Text("Pair with ${device.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Enter the 6-digit Pairing Key shown in MaConnect's menu bar on your Mac (keys expire after 24 hours).",
+                    fontSize = 13.sp
+                )
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { if (it.length <= 8) pin = it },
+                    label = { Text("6-digit Pairing Key") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MacText,
+                        unfocusedTextColor = MacText,
+                        focusedBorderColor = MacAccent,
+                        unfocusedBorderColor = MacBorder
+                    )
+                )
+                error?.let { Text(it, color = MacRed, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        val res = client.pair(device.host, device.port, pin)
+                        busy = false
+                        if (res.ok && res.token.isNotEmpty()) {
+                            val mergedMacs = (res.macs + device.macs).map { it.lowercase() }.distinct()
+                            onPaired(
+                                device.copy(
+                                    id = mergedMacs.firstOrNull() ?: device.id,
+                                    name = res.hostname.ifBlank { device.name },
+                                    host = res.ip.ifBlank { device.host },
+                                    broadcast = res.broadcast.ifBlank { device.broadcast },
+                                    macs = mergedMacs,
+                                    token = res.token,
+                                    online = true
+                                )
+                            )
+                        } else {
+                            error = res.error.ifBlank { "Pairing failed" }
+                        }
+                    }
+                }
+            ) {
+                Text(if (busy) "Pairing..." else "Pair", color = MacAccent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = MacSubtle) }
+        }
+    )
+}
+
+@Composable
+private fun ManualConnectDialog(
+    client: MacClient,
+    onDismiss: () -> Unit,
+    onFound: (MacDevice) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("8765") }
+    var mac by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MacSurface,
+        titleContentColor = MacText,
+        textContentColor = MacSubtle,
+        title = { Text("Add Mac Manually") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("Mac IP Address (e.g. 192.168.3.241)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MacText,
+                        unfocusedTextColor = MacText,
+                        focusedBorderColor = MacAccent,
+                        unfocusedBorderColor = MacBorder
+                    )
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { port = it },
+                    label = { Text("Port") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MacText,
+                        unfocusedTextColor = MacText,
+                        focusedBorderColor = MacAccent,
+                        unfocusedBorderColor = MacBorder
+                    )
+                )
+                OutlinedTextField(
+                    value = mac,
+                    onValueChange = { mac = it },
+                    label = { Text("Wi-Fi MAC (optional, for Wake-on-LAN)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MacText,
+                        unfocusedTextColor = MacText,
+                        focusedBorderColor = MacAccent,
+                        unfocusedBorderColor = MacBorder
+                    )
+                )
+                error?.let { Text(it, color = MacRed, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && host.isNotBlank(),
+                onClick = {
+                    val h = host.trim()
+                    val p = port.trim().toIntOrNull() ?: 8765
+                    busy = true
+                    error = null
+                    scope.launch {
+                        val info = client.fetchInfo(h, p)
+                        busy = false
+                        val device = info ?: MacDevice(
+                            id = mac.trim().lowercase().ifBlank { "$h:$p" },
+                            name = h,
+                            host = h,
+                            port = p,
+                            macs = listOfNotNull(mac.trim().lowercase().takeIf { it.isNotBlank() })
+                        )
+                        onFound(device)
+                    }
+                }
+            ) {
+                Text(if (busy) "Checking..." else "Next", color = MacAccent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = MacSubtle) }
+        }
+    )
+}

@@ -1,0 +1,151 @@
+package com.maconnet
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.NetworkInterface
+
+enum class WakePhase {
+    IDLE,
+    SENDING_WOL,
+    WAKING_DISPLAY,
+    AWAKE,
+    TIMEOUT
+}
+
+data class WakeProgress(
+    val phase: WakePhase = WakePhase.IDLE,
+    val message: String = ""
+)
+
+object WakeOnLan {
+
+    /**
+     * Full Mac Wake Sequence:
+     * 1. Blasts standard 102-byte Wake-on-LAN Magic Packets for every known MAC address
+     *    to subnet broadcast, local Wi-Fi broadcast, 255.255.255.255, and direct unicast IP
+     *    across UDP ports 9 and 7.
+     * 2. Simultaneously polls POST /api/wake on the Mac so the instant macOS enters Dark Wake,
+     *    MaConnect fires IOPMAssertionDeclareUserActivity + caffeinate -u to turn the display ON!
+     */
+    suspend fun wakeMac(
+        device: MacDevice,
+        client: MacClient,
+        onProgress: (WakeProgress) -> Unit
+    ): Boolean {
+        onProgress(WakeProgress(WakePhase.SENDING_WOL, "Sending Wake-on-LAN Magic Packets..."))
+
+        // If the Mac is already awake (or display-sleeping), /api/wake wakes display instantly!
+        if (client.sendWakeEndpoint(device)) {
+            onProgress(WakeProgress(WakePhase.AWAKE, "${device.name} is awake!"))
+            return true
+        }
+
+        val macList = device.macs.filter { parseMacBytes(it) != null }
+        if (macList.isEmpty()) {
+            onProgress(WakeProgress(WakePhase.TIMEOUT, "No MAC address saved for ${device.name}. Connect once while awake first."))
+            return false
+        }
+
+        val targets = buildTargetAddresses(device)
+
+        // Burst WoL waves while polling /api/wake up to ~18 seconds
+        for (attempt in 1..12) {
+            if (attempt <= 6 || attempt % 2 == 0) {
+                sendMagicPackets(macList, targets)
+            }
+            val msg = when {
+                attempt <= 2 -> "Sending Wake-on-LAN burst ($attempt/12)..."
+                else -> "Waiting for ${device.name} to wake display ($attempt/12)..."
+            }
+            onProgress(WakeProgress(if (attempt <= 2) WakePhase.SENDING_WOL else WakePhase.WAKING_DISPLAY, msg))
+
+            if (client.sendWakeEndpoint(device)) {
+                // Send one extra display-wake nudge 400ms later to guarantee full wake
+                delay(400)
+                client.sendWakeEndpoint(device)
+                onProgress(WakeProgress(WakePhase.AWAKE, "${device.name} woke up!"))
+                return true
+            }
+            delay(1300)
+        }
+
+        onProgress(
+            WakeProgress(
+                WakePhase.TIMEOUT,
+                "Wake packets sent to ${macList.first().uppercase()}. If on battery, enable 'Wake for network access' on Mac."
+            )
+        )
+        return false
+    }
+
+    private suspend fun sendMagicPackets(macs: List<String>, targets: List<InetAddress>) =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                DatagramSocket().use { socket ->
+                    socket.broadcast = true
+                    for (mac in macs) {
+                        val packetBytes = buildMagicPacket(mac) ?: continue
+                        for (addr in targets) {
+                            for (port in intArrayOf(9, 7)) {
+                                runCatching {
+                                    socket.send(DatagramPacket(packetBytes, packetBytes.size, addr, port))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    private suspend fun buildTargetAddresses(device: MacDevice): List<InetAddress> =
+        withContext(Dispatchers.IO) {
+            val result = linkedSetOf<String>()
+            if (device.broadcast.isNotBlank()) result.add(device.broadcast)
+            if (device.host.isNotBlank()) {
+                result.add(device.host)
+                // Also derive /24 subnet broadcast as fallback
+                val parts = device.host.split(".")
+                if (parts.size == 4) {
+                    result.add("${parts[0]}.${parts[1]}.${parts[2]}.255")
+                }
+            }
+            // Add broadcast addresses of all local Android Wi-Fi interfaces
+            runCatching {
+                val ifaces = NetworkInterface.getNetworkInterfaces()
+                while (ifaces.hasMoreElements()) {
+                    val iface = ifaces.nextElement()
+                    if (!iface.isUp || iface.isLoopback) continue
+                    for (addr in iface.interfaceAddresses) {
+                        addr.broadcast?.hostAddress?.let { result.add(it) }
+                    }
+                }
+            }
+            result.add("255.255.255.255")
+            result.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+        }
+
+    private fun buildMagicPacket(mac: String): ByteArray? {
+        val macBytes = parseMacBytes(mac) ?: return null
+        val payload = ByteArray(6 + 16 * 6)
+        for (i in 0 until 6) payload[i] = 0xFF.toByte()
+        for (i in 0 until 16) {
+            System.arraycopy(macBytes, 0, payload, 6 + i * 6, 6)
+        }
+        return payload
+    }
+
+    private fun parseMacBytes(mac: String): ByteArray? {
+        val clean = mac.trim().replace("-", ":").split(":")
+        if (clean.size != 6) return null
+        val bytes = ByteArray(6)
+        for (i in 0 until 6) {
+            val v = clean[i].toIntOrNull(16) ?: return null
+            bytes[i] = v.toByte()
+        }
+        return bytes
+    }
+}

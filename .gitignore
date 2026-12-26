@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+misc.txt
+maconnet-signing/*
+*.p12
+*.pem
+macos/.build/
+macos/dist/
+.DS_Store
