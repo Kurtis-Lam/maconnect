@@ -5,9 +5,9 @@ Control your entire **MacBook Pro** from your **Android** device over local Wi-F
 ## Features
 
 - **Wake Mac from Sleep**: Sends multi-target Wake-on-LAN Magic Packets (subnet broadcast, limited broadcast, and unicast on UDP ports 9 & 7) and promotes macOS Dark Wake to Full Display Wake (`IOPMAssertionDeclareUserActivity` + `caffeinate -u`).
-- **Live Remote Screen**: Hardware-accelerated `ScreenCaptureKit` stream with pinch-to-zoom, tap/double-tap/long-press/drag control, two-finger scroll, multi-display switching, and quality presets.
-- **Precision Trackpad**: Full-screen multi-touch trackpad with cursor acceleration, 1/2-finger clicks, smooth pixel scrolling, drag lock, and 3-finger Spaces / Mission Control gestures.
-- **Full Keyboard & Clipboard**: Unicode/CJK typing, sticky `⌘`/`⌥`/`⌃`/`⇧` modifiers, arrow & function keys, macOS shortcut deck, and two-way clipboard sync.
+- **Unified MacBook Mode**: Live Mac screen on top (with one-tap immersive **Full Screen / Exit Full Screen**), an exact **MacBook Pro US-ANSI keyboard** directly below, and an integrated multi-touch **Trackpad** underneath.
+- **Mac Keys or Phone Keyboard**: Switch seamlessly between the on-screen MacBook Pro keyboard (`Mac Keys`) and your Android phone's native keyboard (`Phone KB`) with live typing, sticky `⌘`/`⌥`/`⌃`/`⇧` modifiers, and two-way clipboard sync.
+- **Precision Trackpad**: Built-in trackpad below the keyboard (plus a dedicated full-screen Trackpad tab) with cursor acceleration, 1/2-finger clicks, smooth 2-finger scrolling, drag lock, and 3-finger macOS Desktops / Mission Control gestures.
 - **System Controls**: Media playback, volume slider & mute, display brightness, Dark Mode toggle, Lock Screen, Sleep Display, Sleep Mac, Restart, Shut Down, and live battery/CPU/memory stats.
 - **Apps & Terminal**: Switch/quit running apps, launch any installed Mac app, and run `zsh` commands remotely.
 - **24-Hour Expiring Pairing Keys**: Secure 6-digit pairing keys generated on your Mac that automatically expire after 24 hours (see [pairing-key.example.json](pairing-key.example.json)).
