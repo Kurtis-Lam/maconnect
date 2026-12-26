@@ -13,4 +13,4 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MaConnect"
+rootProject.name = "MAConnect"
