@@ -52,16 +52,18 @@ object WakeOnLan {
 
         val targets = buildTargetAddresses(device)
 
-        // Burst WoL waves while polling /api/wake up to ~18 seconds
-        for (attempt in 1..12) {
-            if (attempt <= 6 || attempt % 2 == 0) {
+        // Burst WoL waves while polling /api/wake up to ~38 seconds
+        // (closed-lid MacBooks on Wi-Fi often need 15-35s to leave sleep and bring Wi-Fi up)
+        val maxAttempts = 24
+        for (attempt in 1..maxAttempts) {
+            if (attempt <= 8 || attempt % 2 == 0) {
                 sendMagicPackets(macList, targets)
             }
             val msg = when {
-                attempt <= 2 -> "Sending Wake-on-LAN burst ($attempt/12)..."
-                else -> "Waiting for ${device.name} to wake display ($attempt/12)..."
+                attempt <= 3 -> "Sending Wake-on-LAN burst ($attempt/$maxAttempts)..."
+                else -> "Waiting for ${device.name} to wake ($attempt/$maxAttempts)..."
             }
-            onProgress(WakeProgress(if (attempt <= 2) WakePhase.SENDING_WOL else WakePhase.WAKING_DISPLAY, msg))
+            onProgress(WakeProgress(if (attempt <= 3) WakePhase.SENDING_WOL else WakePhase.WAKING_DISPLAY, msg))
 
             if (client.sendWakeEndpoint(device)) {
                 // Send one extra display-wake nudge 400ms later to guarantee full wake
@@ -70,13 +72,13 @@ object WakeOnLan {
                 onProgress(WakeProgress(WakePhase.AWAKE, "${device.name} woke up!"))
                 return true
             }
-            delay(1300)
+            delay(1400)
         }
 
         onProgress(
             WakeProgress(
                 WakePhase.TIMEOUT,
-                "Wake packets sent to ${macList.first().uppercase()}. If on battery, enable 'Wake for network access' on Mac."
+                "No response after ~38s. With lid closed, plug in AC power or run 'sudo pmset -a womp 1' on your Mac."
             )
         )
         return false
