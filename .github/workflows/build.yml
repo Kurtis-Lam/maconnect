@@ -56,31 +56,8 @@ jobs:
           name: maconnet-apk
           path: ${{ steps.version.outputs.apk }}
 
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build MaConnect.app
-        run: |
-          chmod +x macos/build_app.sh
-          ./macos/build_app.sh
-
-      - name: Package macOS bundle
-        id: pkg
-        run: |
-          VERSION=$(tr -d '[:space:]' < VERSION.txt)
-          ZIP_OUT="MaConnect-v${VERSION}-macos.zip"
-          ditto -c -k --sequesterRsrc --keepParent macos/dist/MaConnect.app "$ZIP_OUT"
-          echo "zip=${ZIP_OUT}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: maconnet-macos
-          path: ${{ steps.pkg.outputs.zip }}
-
   release:
-    needs: [build-android, build-macos]
+    needs: [build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,11 +67,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: maconnet-apk
-          path: release-assets
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: maconnet-macos
           path: release-assets
 
       - name: Extract changelog notes
