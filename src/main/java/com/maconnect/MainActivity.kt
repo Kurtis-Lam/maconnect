@@ -663,7 +663,7 @@ private fun HomeDevicesScreen(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                "Same Wi-Fi Macs appear here automatically. On mobile data or another Wi-Fi? Tap + above to link with Tailscale, DDNS (e.g. lea.familyds.com:1022), or a pasted Mac link.",
+                                "Same Wi-Fi Macs appear here automatically. On mobile data or another Wi-Fi? Tap + above to link with Tailscale, DDNS (e.g. mac.example.com:8765), or a pasted Mac link.",
                                 color = MacSubtle,
                                 fontSize = 12.sp
                             )
@@ -873,7 +873,7 @@ private fun ManualConnectDialog(
                     value = addressInput,
                     onValueChange = { handleInputChange(it) },
                     label = { Text("Address or Pairing Link") },
-                    placeholder = { Text("lea.familyds.com:1022 or 100.x.y.z:8765", fontSize = 12.sp) },
+                    placeholder = { Text("mac.example.com:8765 or 100.x.y.z:8765", fontSize = 12.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MacText,
@@ -914,7 +914,7 @@ private fun ManualConnectDialog(
                     }
                     val ep = AddressParser.parseEndpoint(trimmed, defaultPort = 8765, forceTls = useHttps)
                     if (ep == null) {
-                        error = "Enter a valid host:port (e.g. lea.familyds.com:1022)"
+                        error = "Enter a valid host:port (e.g. mac.example.com:8765)"
                         return@TextButton
                     }
                     busy = true
@@ -970,7 +970,7 @@ private fun EditRemoteDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Add a Tailscale IP (100.x.y.z:8765) or DDNS port-forward (e.g. lea.familyds.com:1022). MAConnect uses Wi-Fi when at home and switches to Remote automatically on mobile data.",
+                    "Add a Tailscale IP (100.x.y.z:8765) or DDNS port-forward (e.g. mac.example.com:8765). MAConnect uses Wi-Fi when at home and switches to Remote automatically on mobile data.",
                     fontSize = 12.sp
                 )
                 OutlinedTextField(
@@ -983,7 +983,7 @@ private fun EditRemoteDialog(
                         else if (lower.startsWith("http://") || lower.startsWith("ws://")) useHttps = false
                     },
                     label = { Text("Remote Address (host:port)") },
-                    placeholder = { Text("lea.familyds.com:1022", fontSize = 12.sp) },
+                    placeholder = { Text("mac.example.com:8765", fontSize = 12.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MacText,
