@@ -7,7 +7,7 @@ import CoreVideo
 
 final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate {
     private let lock = NSLock()
-    private let sampleQueue = DispatchQueue(label: "com.maconnet.screen.sample", qos: .userInteractive)
+    private let sampleQueue = DispatchQueue(label: "com.maconnect.screen.sample", qos: .userInteractive)
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
 
