@@ -1,7 +1,0 @@
-{
-  "pairingKey": "482915",
-  "createdAt": "2026-12-26T05:25:00Z",
-  "expiresAt": "2026-12-27T05:25:00Z",
-  "ttlHours": 24,
-  "note": "Example MAConnect pairing key payload. Real pairing keys are generated locally on your Mac in ~/Library/Application Support/MAConnect/config.json and automatically expire 24 hours after creation."
-}
