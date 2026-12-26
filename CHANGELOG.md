@@ -5,6 +5,13 @@ All notable changes to **MaConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-26
+
+### Changed
+- Removed the slow `build-macos` job from `.github/workflows/build.yml` so GitHub Actions only builds and releases the Android APK.
+- Updated `README.md` with clear step-by-step instructions for building and installing the macOS companion app locally from source (requirements, `./macos/install.sh`, and build-only `./macos/build_app.sh`) and fixed the repository URL typo (`maconnet` → `maconnect`).
+- Updated `AGENTS.md` release documentation to match the Android-only CI workflow.
+
 ## [1.1.1] - 2026-12-26
 
 ### Changed
