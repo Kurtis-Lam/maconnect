@@ -5,6 +5,11 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - 2026-12-26
+
+### Fixed
+- **Updater (`Updater.kt`)**: Aligned with the AutoClaude reference updater — strictly validates `tag_name` SemVer, requires an uploaded `.apk` asset before showing an update, clears stale cached releases, displays release notes, shows a **Check GitHub Again** button at all times, and re-checks GitHub right before downloading so you never install a release behind.
+
 ## [2.1.0] - 2026-12-26
 
 ### Changed
