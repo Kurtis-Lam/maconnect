@@ -1,4 +1,4 @@
-# MaConnect
+# MAConnect
 
 Control your entire **MacBook Pro** from your **Android** device over local Wi-Fi — including a **Wake Mac** button to wake your Mac from sleep and turn the display on.
 
@@ -37,15 +37,15 @@ This builds `MaConnect.app`, installs it into `/Applications/MaConnect.app`, reg
 ```
 This outputs `macos/dist/MaConnect.app`, which you can drag into `/Applications` and open manually.
 
-On first launch, grant **Accessibility** (for mouse/keyboard control) and **Screen Recording** (for live screen viewing) from the MaConnect menu bar popover.
+On first launch, grant **Accessibility** (for mouse/keyboard control) and **Screen Recording** (for live screen viewing) from the MAConnect menu bar popover.
 
 ### 2. Install on Android
 
 Download `maconnet-vX.Y.Z-debug.apk` from [Releases](https://github.com/Kurtis-Lam/maconnect/releases/latest) and install it on your Android phone.
 
 1. Make sure your phone and MacBook Pro are on the same Wi-Fi network.
-2. Open **MaConnect** on Android — your Mac appears automatically under **Nearby on Wi-Fi**.
-3. Tap your Mac and enter the 6-digit **Pairing Key** shown in MaConnect's Mac menu bar (keys expire after 24 hours; click **New 24h Key** anytime to generate a fresh one).
+2. Open **MAConnect** on Android — your Mac appears automatically under **Nearby on Wi-Fi**.
+3. Tap your Mac and enter the 6-digit **Pairing Key** shown in MAConnect's Mac menu bar (keys expire after 24 hours; click **New 24h Key** anytime to generate a fresh one).
 
 ### Wake-on-LAN Setup Notes
 
