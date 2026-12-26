@@ -2,6 +2,7 @@ package com.maconnet
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
@@ -34,11 +35,116 @@ val MacGreen = Color(0xFF22C55E)
 val MacAmber = Color(0xFFF59E0B)
 val MacRed = Color(0xFFEF4444)
 
+data class MacEndpoint(
+    val host: String,
+    val port: Int,
+    val useTls: Boolean = false,
+    val isRemote: Boolean = false
+) {
+    val httpScheme: String get() = if (useTls) "https" else "http"
+    val wsScheme: String get() = if (useTls) "wss" else "ws"
+    val httpBaseUrl: String get() = "$httpScheme://$host:$port"
+    fun wsUrl(token: String): String = "$wsScheme://$host:$port/ws?token=$token"
+    val displayLabel: String
+        get() = buildString {
+            if (useTls) append("https://")
+            append(host)
+            append(":")
+            append(port)
+        }
+}
+
+data class ParsedPairingLink(
+    val device: MacDevice,
+    val pin: String = ""
+)
+
+object AddressParser {
+    fun isPrivateLanHost(host: String): Boolean {
+        val h = host.trim().lowercase()
+        if (h.endsWith(".local")) return true
+        val parts = h.split(".").mapNotNull { it.toIntOrNull() }
+        if (parts.size != 4) return false
+        val a = parts[0]
+        val b = parts[1]
+        if (a == 10) return true
+        if (a == 192 && b == 168) return true
+        if (a == 172 && b in 16..31) return true
+        // Note: 100.64.0.0/10 is Tailscale CGNAT -> treat as remote so it is never overwritten by LAN IP
+        return false
+    }
+
+    fun parseEndpoint(raw: String, defaultPort: Int = 8765, forceTls: Boolean? = null): MacEndpoint? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+
+        val lower = trimmed.lowercase()
+        val hasScheme = lower.startsWith("http://") || lower.startsWith("https://") ||
+            lower.startsWith("ws://") || lower.startsWith("wss://")
+        val normalized = if (hasScheme) trimmed else "http://$trimmed"
+        val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return null
+        val host = uri.host?.trim().orEmpty()
+        if (host.isBlank()) return null
+
+        val schemeTls = lower.startsWith("https://") || lower.startsWith("wss://")
+        val useTls = forceTls ?: schemeTls
+        val port = when {
+            uri.port > 0 -> uri.port
+            useTls && hasScheme -> 443
+            else -> defaultPort
+        }
+        return MacEndpoint(
+            host = host,
+            port = port,
+            useTls = useTls,
+            isRemote = useTls || !isPrivateLanHost(host)
+        )
+    }
+
+    fun parsePairingLink(raw: String): ParsedPairingLink? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("maconnet://", ignoreCase = true)) return null
+        val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
+        val primaryHost = uri.host?.trim().orEmpty()
+        if (primaryHost.isBlank()) return null
+        val primaryPort = if (uri.port > 0) uri.port else 8765
+        val pin = uri.getQueryParameter("pin").orEmpty().trim()
+        val name = uri.getQueryParameter("name").orEmpty().ifBlank { primaryHost }
+        val mac = uri.getQueryParameter("mac").orEmpty().trim().lowercase()
+        val bcast = uri.getQueryParameter("bcast").orEmpty().ifBlank { "255.255.255.255" }
+        val remoteParam = uri.getQueryParameter("remote").orEmpty().trim()
+        val parsedRemote = parseEndpoint(remoteParam)
+
+        val primaryIsPrivate = isPrivateLanHost(primaryHost)
+        val lanHost = if (primaryIsPrivate) primaryHost else ""
+        val lanPort = if (primaryIsPrivate) primaryPort else 8765
+        val remoteHost = parsedRemote?.host ?: if (!primaryIsPrivate) primaryHost else ""
+        val remotePort = parsedRemote?.port ?: if (!primaryIsPrivate) primaryPort else 0
+        val remoteTls = parsedRemote?.useTls ?: false
+
+        val device = MacDevice(
+            id = mac.ifBlank { "${lanHost.ifBlank { remoteHost }}:${if (lanHost.isNotBlank()) lanPort else remotePort}" },
+            name = name,
+            host = lanHost,
+            port = lanPort,
+            remoteHost = remoteHost,
+            remotePort = remotePort,
+            remoteUseTls = remoteTls,
+            macs = listOfNotNull(mac.takeIf { it.isNotBlank() }),
+            broadcast = bcast
+        )
+        return ParsedPairingLink(device = device, pin = pin)
+    }
+}
+
 data class MacDevice(
     val id: String,
     val name: String,
     val host: String,
     val port: Int = 8765,
+    val remoteHost: String = "",
+    val remotePort: Int = 0,
+    val remoteUseTls: Boolean = false,
     val token: String = "",
     val macs: List<String> = emptyList(),
     val broadcast: String = "255.255.255.255",
@@ -47,7 +153,25 @@ data class MacDevice(
 ) {
     val primaryMac: String get() = macs.firstOrNull().orEmpty()
     val isPaired: Boolean get() = token.isNotEmpty()
-    val baseUrl: String get() = "http://$host:$port"
+    val hasRemote: Boolean get() = remoteHost.isNotBlank()
+    val effectiveRemotePort: Int
+        get() = when {
+            remotePort > 0 -> remotePort
+            remoteUseTls -> 443
+            else -> 8765
+        }
+    val localEndpoint: MacEndpoint?
+        get() = host.takeIf { it.isNotBlank() }?.let {
+            MacEndpoint(it, port, useTls = false, isRemote = !AddressParser.isPrivateLanHost(it))
+        }
+    val remoteEndpoint: MacEndpoint?
+        get() = remoteHost.takeIf { it.isNotBlank() }?.let {
+            MacEndpoint(it, effectiveRemotePort, useTls = remoteUseTls, isRemote = true)
+        }
+    val preferredEndpoint: MacEndpoint
+        get() = localEndpoint ?: remoteEndpoint ?: MacEndpoint(host, port)
+    val baseUrl: String get() = preferredEndpoint.httpBaseUrl
+    val remoteDisplay: String get() = remoteEndpoint?.displayLabel.orEmpty()
 }
 
 data class DisplayInfo(
@@ -117,6 +241,8 @@ data class PairResult(
     val token: String = "",
     val hostname: String = "",
     val ip: String = "",
+    val port: Int = 8765,
+    val remoteAddress: String = "",
     val broadcast: String = "255.255.255.255",
     val macs: List<String> = emptyList(),
     val error: String = ""
@@ -143,6 +269,9 @@ class MacClient {
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
 
+    private val _activeEndpoint = MutableStateFlow<MacEndpoint?>(null)
+    val activeEndpoint: StateFlow<MacEndpoint?> = _activeEndpoint.asStateFlow()
+
     private val _connectionNote = MutableStateFlow("Disconnected")
     val connectionNote: StateFlow<String> = _connectionNote.asStateFlow()
 
@@ -152,17 +281,58 @@ class MacClient {
     private val _status = MutableStateFlow<MacStatus?>(null)
     val status: StateFlow<MacStatus?> = _status.asStateFlow()
 
-    fun connect(device: MacDevice) {
+    private fun endpointFor(device: MacDevice): MacEndpoint {
+        val current = _activeEndpoint.value
+        if (current != null && activeDevice?.id == device.id) {
+            return current
+        }
+        return device.preferredEndpoint
+    }
+
+    suspend fun probeEndpoint(endpoint: MacEndpoint): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("${endpoint.httpBaseUrl}/api/info").get().build()
+            shortHttpClient.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    suspend fun resolveBestEndpoint(device: MacDevice): MacEndpoint {
+        val local = device.localEndpoint
+        val remote = device.remoteEndpoint
+        if (local != null && remote != null) {
+            if (probeEndpoint(local)) return local
+            if (probeEndpoint(remote)) return remote
+            return remote
+        }
+        return local ?: remote ?: MacEndpoint(device.host, device.port)
+    }
+
+    suspend fun connectSmart(device: MacDevice): MacEndpoint {
         disconnect()
         activeDevice = device
-        _connectionNote.value = "Connecting to ${device.name}..."
+        _connectionNote.value = if (device.hasRemote) {
+            "Checking Wi-Fi & remote..."
+        } else {
+            "Connecting to ${device.name}..."
+        }
+        val best = resolveBestEndpoint(device)
+        connect(device, best)
+        return best
+    }
+
+    fun connect(device: MacDevice, endpoint: MacEndpoint? = null) {
+        disconnect()
+        activeDevice = device
+        val target = endpoint ?: device.preferredEndpoint
+        _activeEndpoint.value = target
+        _connectionNote.value = "Connecting via ${if (target.isRemote) "Remote" else "Wi-Fi"} (${target.displayLabel})..."
         val req = Request.Builder()
-            .url("ws://${device.host}:${device.port}/ws?token=${device.token}")
+            .url(target.wsUrl(device.token))
             .build()
         webSocket = httpClient.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _connected.value = true
-                _connectionNote.value = "Connected"
+                _connectionNote.value = if (target.isRemote) "Connected (Remote)" else "Connected (Wi-Fi)"
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -198,6 +368,7 @@ class MacClient {
         webSocket?.close(1000, "Client closed")
         webSocket = null
         _connected.value = false
+        _activeEndpoint.value = null
         _screenFrame.value = null
     }
 
@@ -288,21 +459,52 @@ class MacClient {
 
     // MARK: - REST API
 
-    suspend fun fetchInfo(host: String, port: Int): MacDevice? = withContext(Dispatchers.IO) {
+    suspend fun fetchInfo(endpoint: MacEndpoint): MacDevice? = withContext(Dispatchers.IO) {
         runCatching {
-            val req = Request.Builder().url("http://$host:$port/api/info").get().build()
+            val req = Request.Builder().url("${endpoint.httpBaseUrl}/api/info").get().build()
             shortHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@runCatching null
                 val json = JSONObject(res.body?.string().orEmpty())
                 val macs = json.optJSONArray("macs").toStringList()
                 val singleMac = json.optString("mac", "")
                 val allMacs = (macs + listOfNotNull(singleMac.takeIf { it.isNotBlank() })).distinct()
-                val hostname = json.optString("hostname", host)
+                val hostname = json.optString("hostname", endpoint.host)
+                val reportedLanIp = json.optString("ip", "")
+                val reportedPort = json.optInt("port", 8765)
+                val serverRemote = AddressParser.parseEndpoint(json.optString("remoteAddress", ""))
+
+                val lanHost = if (reportedLanIp.isNotBlank() && AddressParser.isPrivateLanHost(reportedLanIp)) {
+                    reportedLanIp
+                } else if (!endpoint.isRemote) {
+                    endpoint.host
+                } else {
+                    ""
+                }
+                val lanPort = if (lanHost.isNotBlank()) reportedPort else 8765
+                val remoteHost = when {
+                    endpoint.isRemote -> endpoint.host
+                    serverRemote != null -> serverRemote.host
+                    else -> ""
+                }
+                val remotePort = when {
+                    endpoint.isRemote -> endpoint.port
+                    serverRemote != null -> serverRemote.port
+                    else -> 0
+                }
+                val remoteTls = when {
+                    endpoint.isRemote -> endpoint.useTls
+                    serverRemote != null -> serverRemote.useTls
+                    else -> false
+                }
+
                 MacDevice(
-                    id = allMacs.firstOrNull()?.lowercase() ?: "$host:$port",
+                    id = allMacs.firstOrNull()?.lowercase() ?: "${endpoint.host}:${endpoint.port}",
                     name = hostname,
-                    host = json.optString("ip", host).ifBlank { host },
-                    port = json.optInt("port", port),
+                    host = lanHost,
+                    port = lanPort,
+                    remoteHost = remoteHost,
+                    remotePort = remotePort,
+                    remoteUseTls = remoteTls,
                     macs = allMacs,
                     broadcast = json.optString("broadcast", "255.255.255.255"),
                     version = json.optString("version", ""),
@@ -312,13 +514,16 @@ class MacClient {
         }.getOrNull()
     }
 
-    suspend fun pair(host: String, port: Int, pin: String): PairResult = withContext(Dispatchers.IO) {
+    suspend fun fetchInfo(host: String, port: Int, useTls: Boolean = false): MacDevice? =
+        fetchInfo(MacEndpoint(host, port, useTls = useTls, isRemote = useTls || !AddressParser.isPrivateLanHost(host)))
+
+    suspend fun pair(endpoint: MacEndpoint, pin: String): PairResult = withContext(Dispatchers.IO) {
         runCatching {
             val bodyJson = JSONObject()
                 .put("pin", pin.trim())
                 .put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             val req = Request.Builder()
-                .url("http://$host:$port/api/pair")
+                .url("${endpoint.httpBaseUrl}/api/pair")
                 .post(bodyJson.toString().toRequestBody(jsonType))
                 .build()
             httpClient.newCall(req).execute().use { res ->
@@ -330,8 +535,10 @@ class MacClient {
                     PairResult(
                         ok = true,
                         token = json.optString("token", ""),
-                        hostname = json.optString("hostname", host),
-                        ip = json.optString("ip", host).ifBlank { host },
+                        hostname = json.optString("hostname", endpoint.host),
+                        ip = json.optString("ip", "").ifBlank { if (!endpoint.isRemote) endpoint.host else "" },
+                        port = json.optInt("port", 8765),
+                        remoteAddress = json.optString("remoteAddress", ""),
                         broadcast = json.optString("broadcast", "255.255.255.255"),
                         macs = (macs + listOfNotNull(singleMac.takeIf { it.isNotBlank() })).distinct()
                     )
@@ -345,16 +552,30 @@ class MacClient {
         }.getOrElse { PairResult(ok = false, error = it.message ?: "Could not reach Mac") }
     }
 
+    suspend fun pairSmart(device: MacDevice, pin: String): Pair<PairResult, MacEndpoint> {
+        val target = resolveBestEndpoint(device)
+        return pair(target, pin) to target
+    }
+
     suspend fun sendWakeEndpoint(device: MacDevice): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val builder = Request.Builder()
-                .url("${device.baseUrl}/api/wake")
-                .post("{}".toRequestBody(jsonType))
-            if (device.token.isNotEmpty()) {
-                builder.header("Authorization", "Bearer ${device.token}")
-            }
-            shortHttpClient.newCall(builder.build()).execute().use { it.isSuccessful }
-        }.getOrDefault(false)
+        val candidates = buildList {
+            _activeEndpoint.value?.takeIf { activeDevice?.id == device.id }?.let { add(it) }
+            device.localEndpoint?.let { if (it !in this) add(it) }
+            device.remoteEndpoint?.let { if (it !in this) add(it) }
+        }
+        for (ep in candidates) {
+            val ok = runCatching {
+                val builder = Request.Builder()
+                    .url("${ep.httpBaseUrl}/api/wake")
+                    .post("{}".toRequestBody(jsonType))
+                if (device.token.isNotEmpty()) {
+                    builder.header("Authorization", "Bearer ${device.token}")
+                }
+                shortHttpClient.newCall(builder.build()).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            if (ok) return@withContext true
+        }
+        false
     }
 
     suspend fun unlockMac(device: MacDevice, password: String): Boolean {
@@ -368,9 +589,10 @@ class MacClient {
     }
 
     suspend fun refreshStatus(device: MacDevice): MacStatus? = withContext(Dispatchers.IO) {
+        val ep = endpointFor(device)
         runCatching {
             val req = Request.Builder()
-                .url("${device.baseUrl}/api/status")
+                .url("${ep.httpBaseUrl}/api/status")
                 .header("Authorization", "Bearer ${device.token}")
                 .get()
                 .build()
@@ -425,9 +647,10 @@ class MacClient {
 
     suspend fun fetchApps(device: MacDevice): Pair<List<RunningApp>, List<InstalledApp>> =
         withContext(Dispatchers.IO) {
+            val ep = endpointFor(device)
             runCatching {
                 val req = Request.Builder()
-                    .url("${device.baseUrl}/api/apps")
+                    .url("${ep.httpBaseUrl}/api/apps")
                     .header("Authorization", "Bearer ${device.token}")
                     .get()
                     .build()
@@ -468,9 +691,10 @@ class MacClient {
 
     suspend fun postAction(device: MacDevice, payload: JSONObject): JSONObject? =
         withContext(Dispatchers.IO) {
+            val ep = endpointFor(device)
             runCatching {
                 val req = Request.Builder()
-                    .url("${device.baseUrl}/api/action")
+                    .url("${ep.httpBaseUrl}/api/action")
                     .header("Authorization", "Bearer ${device.token}")
                     .post(payload.toString().toRequestBody(jsonType))
                     .build()
