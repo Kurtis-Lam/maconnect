@@ -101,6 +101,9 @@ struct MenuBarView: View {
     @State private var screenOK = SystemControl.shared.isScreenRecordingGranted()
     @State private var launchAtLogin = LaunchAgentManager.isEnabled
     @State private var copiedAddress = false
+    @State private var copiedLink = false
+    @State private var remoteDraft = ConfigStore.shared.remoteAddress
+    @State private var savedRemoteToast = false
 
     private let refreshTimer = Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()
 
@@ -171,9 +174,19 @@ struct MenuBarView: View {
                                 .buttonStyle(.borderless)
                                 .font(.caption2)
                             }
-                            Text("Paired devices: \(store.pairedDeviceCount)")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                            HStack(spacing: 6) {
+                                Button(copiedLink ? "Link Copied!" : "Copy Pairing Link") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(store.buildShareLink(net: net), forType: .string)
+                                    copiedLink = true
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { copiedLink = false }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                                Text("Paired: \(store.pairedDeviceCount)")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
                         }
                         Spacer()
                         if !store.isPinExpired, let qr = makeQRImage() {
@@ -195,6 +208,52 @@ struct MenuBarView: View {
                         }
                     ))
                     .font(.caption)
+                }
+
+                Divider()
+
+                // Remote Access (Mobile Data / Different Wi-Fi)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Remote Access (Mobile Data / Away)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+
+                    if !net.tailscaleIp.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.shield.fill")
+                                .foregroundColor(.green)
+                                .font(.caption)
+                            Text("Tailscale: \(net.tailscaleIp):\(store.port)")
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                            Spacer()
+                            Button("Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString("\(net.tailscaleIp):\(store.port)", forType: .string)
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption2)
+                        }
+                    } else {
+                        Text("For anywhere access, install Tailscale or enter your DDNS/port-forward below:")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    HStack(spacing: 6) {
+                        TextField("e.g. lea.familyds.com:1022", text: $remoteDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption.monospaced())
+                        Button(savedRemoteToast ? "Saved" : "Save") {
+                            store.setRemoteAddress(remoteDraft)
+                            savedRemoteToast = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { savedRemoteToast = false }
+                        }
+                        .controlSize(.small)
+                    }
+                    Text("Included automatically in Copy Pairing Link & QR.")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
                 }
 
                 Divider()
@@ -318,8 +377,7 @@ struct MenuBarView: View {
     }
 
     private func makeQRImage() -> NSImage? {
-        let encodedName = net.hostname.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "Mac"
-        let payload = "maconnet://\(net.ip):\(store.port)?pin=\(store.pin)&mac=\(net.primaryMac)&bcast=\(net.broadcast)&name=\(encodedName)"
+        let payload = store.buildShareLink(net: net)
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(payload.utf8)
         filter.correctionLevel = "M"
