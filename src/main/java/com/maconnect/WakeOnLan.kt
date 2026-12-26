@@ -1,4 +1,4 @@
-package com.maconnet
+package com.maconnect
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
