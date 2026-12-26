@@ -5,6 +5,16 @@ All notable changes to **MaConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-26
+
+### Added
+- Unified **MacBook Workspace** tab placing the live Mac screen on top, an exact **MacBook Pro US-ANSI 6-row keyboard** in the middle, and an integrated multi-touch **Trackpad** below.
+- True immersive **Full Screen / Exit Full Screen** mode on the live screen viewer (hides Android system bars and navigation chrome with a floating exit and keyboard HUD).
+- Exact MacBook Pro hardware keyboard replica featuring the Function row (`esc`, brightness, Mission Control, Spotlight, media, volume, Lock, plus `fn` toggle for `F1`–`F12`), Caps Lock green LED, sticky `⌘`/`⌥`/`⌃`/`⇧` modifiers, and inverted-T half-height arrow keys.
+- **Mac Keys / Phone KB / Big Pad** deck switcher allowing users to switch to their Android phone's native soft keyboard (with live key-by-key typing, CJK/voice send-line mode, sticky macOS modifiers, and clipboard sync) whenever they type.
+- Reusable integrated multi-touch trackpad underneath the keyboard supporting cursor movement, clicks, drag lock, 2-finger scrolling, and 3-finger desktop switching / Mission Control.
+- Per-file commit policy documented in `AGENTS.md`.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added
