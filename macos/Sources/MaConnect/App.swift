@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            let img = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "MaConnect")
+            let img = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "MAConnect")
             img?.isTemplate = true
             button.image = img
             button.action = #selector(togglePopover(_:))
@@ -110,7 +110,7 @@ struct MenuBarView: View {
                 // Header
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("MaConnect")
+                        Text("MAConnect")
                             .font(.system(size: 18, weight: .bold))
                         Text("v\(AppVersion.current) • \(net.hostname)")
                             .font(.caption)
@@ -256,7 +256,7 @@ struct MenuBarView: View {
                 Divider()
 
                 // Footer Controls
-                Toggle("Start MaConnect at Login", isOn: Binding(
+                Toggle("Start MAConnect at Login", isOn: Binding(
                     get: { launchAtLogin },
                     set: {
                         launchAtLogin = $0
