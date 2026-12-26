@@ -117,7 +117,7 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate {
                 try? await newStream.stopCapture()
             }
         } catch {
-            NSLog("MaConnect ScreenStreamer error: \(error.localizedDescription)")
+            NSLog("MAConnect ScreenStreamer error: \(error.localizedDescription)")
         }
     }
 
@@ -174,7 +174,7 @@ final class ScreenStreamer: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        NSLog("MaConnect SCStream stopped: \(error.localizedDescription)")
+        NSLog("MAConnect SCStream stopped: \(error.localizedDescription)")
         lock.lock()
         if self.stream === stream {
             self.stream = nil
