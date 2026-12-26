@@ -5,6 +5,14 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-26
+
+### Fixed
+- **Forced GitHub In-App Updater (`Updater.kt`)**:
+  - Now checks the GitHub Releases REST API (`/repos/Kurtis-Lam/maconnect/releases/latest`) with `FORCE_NETWORK` and a `User-Agent` header to get the exact release tag and `.apk` download URL, with an automatic fallback to the `/releases/latest` redirect check if API rate-limited.
+  - Blocks app startup on a brief `Checking GitHub for updates...` screen until the check completes so outdated APKs are immediately forced to the `Update Required` screen.
+  - Fixed downloads getting stuck at `0%` when `Content-Length` is omitted (now shows indeterminate progress), validates downloaded APK size before caching/installing, and adds a **Re-check GitHub Release** retry button on error.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added
