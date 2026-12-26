@@ -392,7 +392,7 @@ fun ControlsTab(
                             if (woke) {
                                 val ok = client.unlockMac(device, pw)
                                 unlockMessage = if (ok) {
-                                    client.connect(device)
+                                    client.connectSmart(device)
                                     client.refreshStatus(device)
                                     "Wake & Unlock sent to ${device.name}."
                                 } else {
