@@ -1,5 +1,6 @@
 package com.maconnet
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DesktopMac
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TouchApp
@@ -72,16 +74,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class ControlTab(val label: String, val icon: ImageVector) {
-    SCREEN("Screen", Icons.Default.DesktopMac),
+    MACBOOK("MacBook", Icons.Default.LaptopMac),
     TRACKPAD("Trackpad", Icons.Default.TouchApp),
     CONTROLS("Controls", Icons.Default.Tune),
     APPS("Apps", Icons.Default.Apps),
@@ -127,8 +133,29 @@ private fun MaConnectApp() {
     val connectionNote by client.connectionNote.collectAsState()
 
     var activeDevice by remember { mutableStateOf<MacDevice?>(null) }
-    var activeTab by remember { mutableStateOf(ControlTab.SCREEN) }
+    var activeTab by remember { mutableStateOf(ControlTab.MACBOOK) }
+    var isFullScreen by remember { mutableStateOf(false) }
     var showKeyboardSheet by remember { mutableStateOf(false) }
+
+    val view = LocalView.current
+    DisposableEffect(isFullScreen) {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isFullScreen) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            val w = (view.context as? Activity)?.window
+            if (w != null && isFullScreen) {
+                WindowCompat.getInsetsController(w, view).show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
 
     var pairingTarget by remember { mutableStateOf<MacDevice?>(null) }
     var showManualDialog by remember { mutableStateOf(false) }
@@ -210,95 +237,109 @@ private fun MaConnectApp() {
         )
     } else {
         BackHandler {
-            client.disconnect()
-            activeDevice = null
+            if (isFullScreen) {
+                isFullScreen = false
+            } else {
+                client.disconnect()
+                activeDevice = null
+            }
         }
 
         Scaffold(
             containerColor = MacBg,
             topBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MacSurface)
-                        .statusBarsPadding()
-                ) {
-                    Row(
+                if (!isFullScreen) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(MacSurface)
+                            .statusBarsPadding()
                     ) {
-                        IconButton(onClick = {
-                            client.disconnect()
-                            activeDevice = null
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MacText)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(current.name, color = MacText, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (connected) MacGreen else MacAmber)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    if (connected) "${current.host} • Live" else connectionNote,
-                                    color = MacSubtle,
-                                    fontSize = 11.sp,
-                                    maxLines = 1
-                                )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = {
+                                isFullScreen = false
+                                client.disconnect()
+                                activeDevice = null
+                            }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MacText)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(current.name, color = MacText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (connected) MacGreen else MacAmber)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (connected) "${current.host} • Live" else connectionNote,
+                                        color = MacSubtle,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { triggerWake(current, autoConnectAfter = true) }) {
+                                Icon(Icons.Default.Bolt, "Wake Mac", tint = MacAccent)
+                            }
+                            IconButton(onClick = { showKeyboardSheet = true }) {
+                                Icon(Icons.Default.Keyboard, "Phone Keyboard", tint = MacText)
                             }
                         }
-                        IconButton(onClick = { triggerWake(current, autoConnectAfter = true) }) {
-                            Icon(Icons.Default.Bolt, "Wake Mac", tint = MacAccent)
+                        if (!connected && wakeProgress.message.isNotEmpty()) {
+                            Text(
+                                wakeProgress.message,
+                                color = if (wakeProgress.phase == WakePhase.AWAKE) MacGreen else MacAccent,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                            )
                         }
-                        IconButton(onClick = { showKeyboardSheet = true }) {
-                            Icon(Icons.Default.Keyboard, "Keyboard", tint = MacText)
-                        }
-                    }
-                    if (!connected && wakeProgress.message.isNotEmpty()) {
-                        Text(
-                            wakeProgress.message,
-                            color = if (wakeProgress.phase == WakePhase.AWAKE) MacGreen else MacAccent,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
-                        )
                     }
                 }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = MacSurface,
-                    modifier = Modifier.navigationBarsPadding()
-                ) {
-                    ControlTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            icon = { Icon(tab.icon, tab.label) },
-                            label = { Text(tab.label, fontSize = 10.sp, maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MacAccent,
-                                selectedTextColor = MacAccent,
-                                unselectedIconColor = MacSubtle,
-                                unselectedTextColor = MacSubtle,
-                                indicatorColor = MacSurfaceAlt
+                if (!isFullScreen) {
+                    NavigationBar(
+                        containerColor = MacSurface,
+                        modifier = Modifier.navigationBarsPadding()
+                    ) {
+                        ControlTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = activeTab == tab,
+                                onClick = {
+                                    activeTab = tab
+                                    if (tab != ControlTab.MACBOOK) isFullScreen = false
+                                },
+                                icon = { Icon(tab.icon, tab.label) },
+                                label = { Text(tab.label, fontSize = 10.sp, maxLines = 1) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MacAccent,
+                                    selectedTextColor = MacAccent,
+                                    unselectedIconColor = MacSubtle,
+                                    unselectedTextColor = MacSubtle,
+                                    indicatorColor = MacSurfaceAlt
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
         ) { padding ->
             Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                 when (activeTab) {
-                    ControlTab.SCREEN -> ScreenControlTab(
+                    ControlTab.MACBOOK -> MacBookWorkspaceTab(
                         device = current,
                         client = client,
-                        onOpenKeyboard = { showKeyboardSheet = true },
+                        isFullScreen = isFullScreen,
+                        onSetFullScreen = { isFullScreen = it },
+                        onOpenKeyboardSheet = { showKeyboardSheet = true },
                         onWakeClick = { triggerWake(current, autoConnectAfter = true) }
                     )
                     ControlTab.TRACKPAD -> TrackpadControlTab(
@@ -323,7 +364,13 @@ private fun MaConnectApp() {
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MacSurface
             ) {
-                KeyboardPanel(device = current, client = client)
+                PhoneKeyboardInputPanel(
+                    device = current,
+                    client = client,
+                    autoFocus = true,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
