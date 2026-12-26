@@ -15,10 +15,10 @@ val appVersionCode = appVersionName.split(".")
     }
 
 android {
-    namespace = "com.maconnet"
+    namespace = "com.maconnect"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.maconnet"
+        applicationId = "com.maconnect"
         minSdk = 30
         targetSdk = 35
         versionCode = appVersionCode
