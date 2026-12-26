@@ -5,6 +5,12 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-26
+
+### Changed
+- Redesigned the **MAConnect** app icon with a deep obsidian-navy gradient, electric-cyan glow, wireless arcs, brushed-titanium MacBook Pro bezel with camera notch, diagonal glass sheen, and luminous wake bolt on both Android and macOS.
+- Added `macos/AppIcon.icns` and bundled it into `MaConnect.app` via `macos/build_app.sh` (`CFBundleIconFile`).
+
 ## [2.0.2] - 2026-12-26
 
 ### Changed
