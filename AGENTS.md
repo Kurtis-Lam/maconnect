@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents and LLMs working on **MaConnect** (`Kurtis-Lam/maconnet`).
+Instructions for AI coding agents and LLMs working on **MAConnect** (`Kurtis-Lam/maconnect`).
 
 ## Commit Rules (REQUIRED)
 
