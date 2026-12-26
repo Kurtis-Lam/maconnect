@@ -15,17 +15,26 @@ class SavedMacStore(context: Context) {
     private val _devices = MutableStateFlow(loadAll())
     val devices: StateFlow<List<MacDevice>> = _devices.asStateFlow()
 
-    fun save(device: MacDevice) {
+    fun save(device: MacDevice, replaceRemote: Boolean = false) {
         val current = _devices.value.toMutableList()
         val idx = current.indexOfFirst {
             it.id == device.id ||
                 (it.primaryMac.isNotEmpty() && it.primaryMac.equals(device.primaryMac, ignoreCase = true)) ||
-                (it.host == device.host && it.port == device.port)
+                (it.host.isNotBlank() && it.host == device.host && it.port == device.port) ||
+                (it.remoteHost.isNotBlank() && it.remoteHost.equals(device.remoteHost, ignoreCase = true) && it.effectiveRemotePort == device.effectiveRemotePort)
         }
         val merged = if (idx >= 0) {
             val old = current[idx]
+            val keepRemoteHost = if (replaceRemote) device.remoteHost else device.remoteHost.ifBlank { old.remoteHost }
+            val keepRemotePort = if (replaceRemote) device.remotePort else if (device.remoteHost.isNotBlank()) device.remotePort else old.remotePort
+            val keepRemoteTls = if (replaceRemote) device.remoteUseTls else if (device.remoteHost.isNotBlank()) device.remoteUseTls else old.remoteUseTls
             device.copy(
                 id = if (device.primaryMac.isNotEmpty()) device.primaryMac.lowercase() else old.id,
+                host = device.host.ifBlank { old.host },
+                port = if (device.host.isNotBlank()) device.port else old.port,
+                remoteHost = keepRemoteHost,
+                remotePort = keepRemotePort,
+                remoteUseTls = keepRemoteTls,
                 token = device.token.ifEmpty { old.token },
                 macs = (device.macs + old.macs).map { it.lowercase() }.distinct(),
                 broadcast = device.broadcast.ifBlank { old.broadcast }
@@ -64,6 +73,9 @@ class SavedMacStore(context: Context) {
                             name = o.optString("name"),
                             host = o.optString("host"),
                             port = o.optInt("port", 8765),
+                            remoteHost = o.optString("remoteHost", ""),
+                            remotePort = o.optInt("remotePort", 0),
+                            remoteUseTls = o.optBoolean("remoteUseTls", false),
                             token = o.optString("token", ""),
                             macs = macs,
                             broadcast = o.optString("broadcast", "255.255.255.255"),
@@ -87,6 +99,9 @@ class SavedMacStore(context: Context) {
                     .put("name", d.name)
                     .put("host", d.host)
                     .put("port", d.port)
+                    .put("remoteHost", d.remoteHost)
+                    .put("remotePort", d.remotePort)
+                    .put("remoteUseTls", d.remoteUseTls)
                     .put("token", d.token)
                     .put("macs", macs)
                     .put("broadcast", d.broadcast)
