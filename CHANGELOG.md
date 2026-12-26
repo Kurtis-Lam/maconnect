@@ -5,6 +5,15 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-26
+
+### Changed
+- Renamed Android signing secrets, keystore filename, and key alias from `MACONNET_*` / `maconnet` to **`MACONNECT_KEYSTORE_BASE64`**, **`MACONNECT_KEYSTORE_PASSWORD`**, and **`maconnect`**.
+- Added a fresh `maconnect.p12` signing keystore workflow for clean releases starting at `v2.0.1`.
+
+### Removed
+- Removed `pairing-key.example.json` and its reference in `README.md`.
+
 ## [2.0.0] - 2026-12-26
 
 ### Changed (Breaking)
