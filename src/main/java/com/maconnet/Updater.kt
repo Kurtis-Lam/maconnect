@@ -46,7 +46,7 @@ import java.io.IOException
 
 object AppUpdater {
 
-    private const val REPO = "https://github.com/Kurtis-Lam/maconnet"
+    private const val REPO = "https://github.com/Kurtis-Lam/maconnect"
     private val client = OkHttpClient()
     private val redirectClient = client.newBuilder().followRedirects(false).build()
 
@@ -182,7 +182,7 @@ private fun UpdateScreen(current: String, latest: String) {
     ) {
         Text("Update required", color = MacText, fontSize = 28.sp)
         Text(
-            "MaConnect $latest is available. You have $current.",
+            "MAConnect $latest is available. You have $current.",
             color = MacSubtle,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 12.dp, bottom = 32.dp)
