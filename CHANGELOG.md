@@ -1,9 +1,15 @@
 # Changelog
 
-All notable changes to **MaConnect** will be documented in this file.
+All notable changes to **MAConnect** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.3] - 2026-12-26
+
+### Changed
+- Renamed project and user-facing app display name from **MaConnect** to **MAConnect** across Android (`app_name`, UI text, Gradle project name), macOS (`CFBundleName`, `CFBundleDisplayName`, menu bar UI, scripts, logs), GitHub Actions workflow/release titles, and documentation.
+- Updated `Updater.kt` and `AGENTS.md` repository references from `Kurtis-Lam/maconnet` to `Kurtis-Lam/maconnect` (preserving `com.maconnet`, signing secret names, `_maconnet._tcp.`, and APK asset name for seamless in-place updates).
 
 ## [1.1.2] - 2026-12-26
 
