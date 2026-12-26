@@ -267,7 +267,7 @@ fun ScreenCanvasPanel(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (status?.screenRecordingGranted == false)
-                        "Grant Screen Recording in MaConnect on your Mac"
+                        "Grant Screen Recording in MAConnect on your Mac"
                     else
                         "Connecting to Mac screen...",
                     color = if (status?.screenRecordingGranted == false) MacAmber else MacSubtle,
