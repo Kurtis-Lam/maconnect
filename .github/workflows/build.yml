@@ -47,13 +47,13 @@ jobs:
           VERSION=$(tr -d '[:space:]' < VERSION.txt)
           TAG="v${VERSION}"
           APK_SRC=$(ls build/outputs/apk/debug/*.apk | head -n 1)
-          APK_OUT="maconnet-${TAG}-debug.apk"
+          APK_OUT="maconnect-${TAG}-debug.apk"
           cp "$APK_SRC" "$APK_OUT"
           echo "apk=${APK_OUT}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: maconnet-apk
+          name: maconnect-apk
           path: ${{ steps.version.outputs.apk }}
 
   release:
@@ -66,7 +66,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: maconnet-apk
+          name: maconnect-apk
           path: release-assets
 
       - name: Extract changelog notes
