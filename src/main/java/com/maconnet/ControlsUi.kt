@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -40,10 +41,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -80,6 +84,9 @@ fun ControlsTab(
     var volumeSlider by remember { mutableFloatStateOf((status?.volume ?: 50).toFloat()) }
     var brightnessSlider by remember { mutableFloatStateOf((status?.brightness?.takeIf { it >= 0 } ?: 70).toFloat()) }
     var confirmPowerAction by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showUnlockDialog by remember { mutableStateOf(false) }
+    var unlockBusy by remember { mutableStateOf(false) }
+    var unlockMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(status?.volume, status?.brightness) {
         status?.let {
@@ -136,27 +143,45 @@ fun ControlsTab(
                             fontSize = 12.sp
                         )
                     }
-                    Button(
-                        onClick = onWakeClick,
-                        enabled = !isWaking,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MacAccent,
-                            contentColor = Color.Black
-                        ),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        if (isWaking) {
-                            CircularProgressIndicator(
-                                color = Color.Black,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        } else {
-                            Icon(Icons.Default.Bolt, null, Modifier.size(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showUnlockDialog = true },
+                            enabled = !isWaking && !unlockBusy,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.LockOpen, "Unlock", tint = MacAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (unlockBusy) "..." else "Unlock", color = MacText, fontWeight = FontWeight.SemiBold)
                         }
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (isWaking) "Waking..." else "WAKE", fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = onWakeClick,
+                            enabled = !isWaking && !unlockBusy,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MacAccent,
+                                contentColor = Color.Black
+                            ),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            if (isWaking) {
+                                CircularProgressIndicator(
+                                    color = Color.Black,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(Icons.Default.Bolt, null, Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isWaking) "Waking..." else "WAKE", fontWeight = FontWeight.Bold)
+                        }
                     }
+                }
+                if (unlockMessage.isNotEmpty()) {
+                    Text(
+                        unlockMessage,
+                        color = if (unlockMessage.startsWith("Wake & Unlock sent")) MacGreen else MacAmber,
+                        fontSize = 12.sp
+                    )
                 }
                 if (wakeProgress.message.isNotEmpty()) {
                     Text(
@@ -325,6 +350,70 @@ fun ControlsTab(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
+    }
+
+    if (showUnlockDialog) {
+        var password by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (!unlockBusy) showUnlockDialog = false },
+            containerColor = MacSurface,
+            titleContentColor = MacText,
+            textContentColor = MacSubtle,
+            title = { Text("Wake & Unlock ${device.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Wakes your Mac, holds it awake for 2 minutes, types your login password, and presses Return. (Password is never saved on this phone.)",
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Mac Login Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = password.isNotEmpty() && !unlockBusy,
+                    onClick = {
+                        val pw = password
+                        password = ""
+                        showUnlockDialog = false
+                        unlockBusy = true
+                        unlockMessage = "Waking ${device.name}..."
+                        scope.launch {
+                            val woke = if (connected) true else WakeOnLan.wakeMac(device, client) { progress ->
+                                unlockMessage = progress.message
+                            }
+                            if (woke) {
+                                val ok = client.unlockMac(device, pw)
+                                unlockMessage = if (ok) {
+                                    client.connect(device)
+                                    client.refreshStatus(device)
+                                    "Wake & Unlock sent to ${device.name}."
+                                } else {
+                                    "Mac woke up, but unlock failed (check pairing token)."
+                                }
+                            } else {
+                                unlockMessage = "Could not wake ${device.name}. Check power/lid settings."
+                            }
+                            unlockBusy = false
+                        }
+                    }
+                ) {
+                    Text("Wake & Unlock", color = MacAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnlockDialog = false }) {
+                    Text("Cancel", color = MacSubtle)
+                }
+            }
+        )
     }
 
     confirmPowerAction?.let { (actionType, prompt) ->
