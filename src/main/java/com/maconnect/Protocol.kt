@@ -245,7 +245,8 @@ data class PairResult(
     val remoteAddress: String = "",
     val broadcast: String = "255.255.255.255",
     val macs: List<String> = emptyList(),
-    val error: String = ""
+    val error: String = "",
+    val networkError: Boolean = false
 )
 
 class MacClient {
@@ -545,16 +546,46 @@ class MacClient {
                 } else {
                     PairResult(
                         ok = false,
-                        error = json.optString("error", "Pairing failed (HTTP ${res.code})")
+                        error = json.optString("error", "Pairing failed (HTTP ${res.code})"),
+                        networkError = false
                     )
                 }
             }
-        }.getOrElse { PairResult(ok = false, error = it.message ?: "Could not reach Mac") }
+        }.getOrElse {
+            PairResult(
+                ok = false,
+                error = it.message ?: "Could not reach Mac",
+                networkError = true
+            )
+        }
+    }
+
+    suspend fun fetchInfoSmart(device: MacDevice): MacDevice? {
+        val candidates = listOfNotNull(device.localEndpoint, device.remoteEndpoint).distinct()
+        for (ep in candidates) {
+            val info = fetchInfo(ep)
+            if (info != null) return info
+        }
+        return null
     }
 
     suspend fun pairSmart(device: MacDevice, pin: String): Pair<PairResult, MacEndpoint> {
-        val target = resolveBestEndpoint(device)
-        return pair(target, pin) to target
+        val candidates = listOfNotNull(device.localEndpoint, device.remoteEndpoint).distinct()
+        if (candidates.isEmpty()) {
+            val fallback = MacEndpoint(device.host, device.port)
+            return pair(fallback, pin) to fallback
+        }
+        var lastResult = PairResult(ok = false, error = "Could not reach Mac", networkError = true)
+        var lastEp = candidates.first()
+        for (ep in candidates) {
+            val res = pair(ep, pin)
+            lastResult = res
+            lastEp = ep
+            if (res.ok || !res.networkError) {
+                return res to ep
+            }
+        }
+        return lastResult to lastEp
     }
 
     suspend fun sendWakeEndpoint(device: MacDevice): Boolean = withContext(Dispatchers.IO) {
