@@ -106,6 +106,8 @@ struct MenuBarView: View {
     @State private var savedRemoteToast = false
 
     private let refreshTimer = Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()
+    private let countdownTimer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+    @State private var nowTick = Date()
 
     var body: some View {
         ScrollView {
@@ -135,14 +137,14 @@ struct MenuBarView: View {
 
                 Divider()
 
-                // Pairing Key + QR (24h expiry)
+                // Pairing Key + QR (1-minute auto-rotation)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Pairing Key (24h)")
+                        Text("Pairing Key (1m)")
                             .font(.caption.weight(.semibold))
                             .foregroundColor(.secondary)
                         Spacer()
-                        Button("New 24h Key") {
+                        Button("New Key") {
                             store.regeneratePin()
                         }
                         .buttonStyle(.borderless)
@@ -346,6 +348,9 @@ struct MenuBarView: View {
             screenOK = SystemControl.shared.isScreenRecordingGranted()
             net = NetworkInspector.snapshot()
         }
+        .onReceive(countdownTimer) { now in
+            nowTick = now
+        }
     }
 
     @ViewBuilder
@@ -367,13 +372,11 @@ struct MenuBarView: View {
     }
 
     private func expiryLabel() -> String {
-        let secs = store.pinRemainingSeconds
+        let secs = max(0, Int(store.pinExpiresAt.timeIntervalSince(nowTick).rounded()))
         if secs <= 0 {
-            return "Expired — click New 24h Key to pair a new device"
+            return "Generating new key..."
         }
-        let hours = secs / 3600
-        let mins = (secs % 3600) / 60
-        return "Expires in \(hours)h \(mins)m"
+        return "New key in \(secs)s"
     }
 
     private func makeQRImage() -> NSImage? {
