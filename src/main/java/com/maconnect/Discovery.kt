@@ -15,7 +15,7 @@ class SavedMacStore(context: Context) {
     private val _devices = MutableStateFlow(loadAll())
     val devices: StateFlow<List<MacDevice>> = _devices.asStateFlow()
 
-    fun save(device: MacDevice, replaceRemote: Boolean = false) {
+    fun save(device: MacDevice, replaceRemote: Boolean = false, replaceAll: Boolean = false) {
         val current = _devices.value.toMutableList()
         val idx = current.indexOfFirst {
             it.id == device.id ||
@@ -25,20 +25,27 @@ class SavedMacStore(context: Context) {
         }
         val merged = if (idx >= 0) {
             val old = current[idx]
-            val keepRemoteHost = if (replaceRemote) device.remoteHost else device.remoteHost.ifBlank { old.remoteHost }
-            val keepRemotePort = if (replaceRemote) device.remotePort else if (device.remoteHost.isNotBlank()) device.remotePort else old.remotePort
-            val keepRemoteTls = if (replaceRemote) device.remoteUseTls else if (device.remoteHost.isNotBlank()) device.remoteUseTls else old.remoteUseTls
-            device.copy(
-                id = if (device.primaryMac.isNotEmpty()) device.primaryMac.lowercase() else old.id,
-                host = device.host.ifBlank { old.host },
-                port = if (device.host.isNotBlank()) device.port else old.port,
-                remoteHost = keepRemoteHost,
-                remotePort = keepRemotePort,
-                remoteUseTls = keepRemoteTls,
-                token = device.token.ifEmpty { old.token },
-                macs = (device.macs + old.macs).map { it.lowercase() }.distinct(),
-                broadcast = device.broadcast.ifBlank { old.broadcast }
-            )
+            if (replaceAll) {
+                device.copy(
+                    id = old.id,
+                    token = device.token.ifEmpty { old.token }
+                )
+            } else {
+                val keepRemoteHost = if (replaceRemote) device.remoteHost else device.remoteHost.ifBlank { old.remoteHost }
+                val keepRemotePort = if (replaceRemote) device.remotePort else if (device.remoteHost.isNotBlank()) device.remotePort else old.remotePort
+                val keepRemoteTls = if (replaceRemote) device.remoteUseTls else if (device.remoteHost.isNotBlank()) device.remoteUseTls else old.remoteUseTls
+                device.copy(
+                    id = if (device.primaryMac.isNotEmpty()) device.primaryMac.lowercase() else old.id,
+                    host = device.host.ifBlank { old.host },
+                    port = if (device.host.isNotBlank()) device.port else old.port,
+                    remoteHost = keepRemoteHost,
+                    remotePort = keepRemotePort,
+                    remoteUseTls = keepRemoteTls,
+                    token = device.token.ifEmpty { old.token },
+                    macs = (device.macs + old.macs).map { it.lowercase() }.distinct(),
+                    broadcast = device.broadcast.ifBlank { old.broadcast }
+                )
+            }
         } else {
             device
         }
