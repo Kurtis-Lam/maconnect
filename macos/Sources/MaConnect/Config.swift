@@ -10,7 +10,7 @@ struct MacConfig: Codable {
     var autoApproveLocal: Bool
     var remoteAddress: String?
 
-    static let pairingKeyTTL: TimeInterval = 24 * 60 * 60 // 24 hours
+    static let pairingKeyTTL: TimeInterval = 60 // 1 minute
 
     static func generatePin() -> String {
         String(format: "%06d", Int.random(in: 0...999999))
@@ -55,6 +55,7 @@ final class ConfigStore: ObservableObject {
     @Published private(set) var config: MacConfig
     private let configURL: URL
     private let queue = DispatchQueue(label: "com.maconnect.config")
+    private var rotationTimer: Timer?
 
     private init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -67,9 +68,36 @@ final class ConfigStore: ObservableObject {
         if let data = try? Data(contentsOf: configURL),
            let decoded = try? decoder.decode(MacConfig.self, from: data) {
             config = decoded
+            // Enforce the 1-minute TTL if an older config had a longer expiration window.
+            if decoded.pinExpiresAt.timeIntervalSinceNow > MacConfig.pairingKeyTTL || decoded.isPinExpired {
+                let now = Date()
+                var rotated = decoded
+                rotated.pin = MacConfig.generatePin()
+                rotated.pinCreatedAt = now
+                rotated.pinExpiresAt = now.addingTimeInterval(MacConfig.pairingKeyTTL)
+                config = rotated
+                saveLocked(rotated)
+            }
         } else {
             config = MacConfig.defaultConfig()
             saveLocked(config)
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            self?.startPinRotationTimer()
+        }
+    }
+
+    private func startPinRotationTimer() {
+        rotationTimer?.invalidate()
+        rotationTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if self.config.isPinExpired {
+                self.regeneratePin()
+            }
+        }
+        if let timer = rotationTimer {
+            RunLoop.main.add(timer, forMode: .common)
         }
     }
 
