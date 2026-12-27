@@ -5,6 +5,16 @@ All notable changes to **MAConnect** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-27
+
+### Added
+- **Bottom Settings Tab & Device Settings Dialog (`SettingsUi.kt`)**: Added a `Settings` tab to the Android bottom navigation bar (and upgraded the Home card settings action) to configure device name, Wi-Fi IP/port, Tailscale/remote IP, HTTPS/WSS toggle, Wake-on-LAN MAC address(es), and broadcast IP, with live Wi-Fi/Remote connection tests, Save & Reconnect, Re-pair, and Forget actions.
+- **Dual Wi-Fi + Tailscale Pairing (`MainActivity.kt`, `Protocol.kt`)**: Updated the Link a Mac dialog so you can enter both a Wi-Fi IP and a Tailscale/remote IP during pairing (plus optional device name), with automatic fallback between Wi-Fi and Tailscale in `pairSmart` and `fetchInfoSmart` if either network is off.
+
+### Changed
+- **1-Minute Auto-Rotating Pairing Key (`Config.swift`, `App.swift`, `Server.swift`)**: Reduced pairing key TTL from 24 hours to 60 seconds and added a live 1-second timer in `ConfigStore` so a new pairing key is generated automatically every minute, with a live countdown in the macOS menu bar popover.
+- **Saved Device Full Replace (`Discovery.kt`)**: Added `replaceAll` support to `SavedMacStore.save` so Settings edits can update or clear Wi-Fi/Tailscale fields cleanly.
+
 ## [2.1.1] - 2026-12-26
 
 ### Fixed
