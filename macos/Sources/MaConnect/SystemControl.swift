@@ -77,13 +77,18 @@ final class SystemControl {
     private typealias DisplayServicesGetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias DisplayServicesSetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
     private typealias SACLockScreenImmediateFn = @convention(c) () -> Void
+    private typealias CoreDockSendNotificationFn = @convention(c) (CFString, UnsafeMutableRawPointer?) -> Int32
 
     private lazy var displayServicesHandle: UnsafeMutableRawPointer? = {
         dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
     }()
 
     private lazy var loginFrameworkHandle: UnsafeMutableRawPointer? = {
-        dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY)
+        dlopen("/System/Library/Frameworks/login.framework/Versions/Current/login", RTLD_LAZY)
+    }()
+
+    private lazy var appServicesHandle: UnsafeMutableRawPointer? = {
+        dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY)
     }()
 
     private init() {}
@@ -396,6 +401,70 @@ final class SystemControl {
         }
     }
 
+    func performGesture(_ name: String) {
+        inputQueue.async {
+            switch name.lowercased() {
+            case "mission_control":
+                if !self.sendDockNotification("com.apple.expose.awake") {
+                    self.postKeyCode(126, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad], action: "tap")
+                }
+            case "app_expose":
+                if !self.sendDockNotification("com.apple.expose.front.awake") {
+                    self.postKeyCode(125, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad], action: "tap")
+                }
+            case "show_desktop":
+                _ = self.sendDockNotification("com.apple.showdesktop.awake")
+            case "space_left":
+                self.postDockSwipe(horizontal: true, direction: 1.0)
+            case "space_right":
+                self.postDockSwipe(horizontal: true, direction: -1.0)
+            default:
+                break
+            }
+        }
+    }
+
+    private func sendDockNotification(_ notification: String) -> Bool {
+        guard let handle = appServicesHandle,
+              let sym = dlsym(handle, "CoreDockSendNotification") else {
+            return false
+        }
+        let fn = unsafeBitCast(sym, to: CoreDockSendNotificationFn.self)
+        return fn(notification as CFString, nil) == 0
+    }
+
+    private func postDockSwipe(horizontal: Bool, direction: Double) {
+        // Synthesize native macOS multi-finger Dock Swipe gesture (works even if Ctrl+Arrow shortcuts are disabled)
+        let eventType = CGEventType(rawValue: 29)! // kCGEventGesture
+        let phases: [(UInt32, Double)] = [
+            (1, 0.0),                  // began
+            (2, direction * 0.25),     // changed
+            (2, direction * 0.60),     // changed
+            (4, direction * 1.0)       // ended
+        ]
+        var postedAny = false
+        for (phase, progress) in phases {
+            guard let ev = CGEvent(source: nil) else { continue }
+            ev.type = eventType
+            // Field 55 = type (29), 110 = subtype (23 = DockSwipe)
+            ev.setIntegerValueField(CGEventField(rawValue: 110)!, value: 23)
+            // Field 123 = motion (1 = horizontal, 2 = vertical)
+            ev.setIntegerValueField(CGEventField(rawValue: 123)!, value: horizontal ? 1 : 2)
+            // Field 132 = phase (1 began, 2 changed, 4 ended)
+            ev.setIntegerValueField(CGEventField(rawValue: 132)!, value: Int64(phase))
+            // Field 124 = swipe progress / delta, 129 = velocity
+            ev.setDoubleValueField(CGEventField(rawValue: 124)!, value: progress)
+            ev.setDoubleValueField(CGEventField(rawValue: 129)!, value: direction * 2.0)
+            ev.post(tap: .cghidEventTap)
+            postedAny = true
+            usleep(12_000)
+        }
+        if !postedAny {
+            let code: CGKeyCode = direction > 0 ? 123 : 124
+            postKeyCode(code, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad], action: "tap")
+        }
+    }
+
     private func resolveNormalizedPoint(nx: Double, ny: Double, displayIndex: Int) -> CGPoint {
         let displays = listDisplays()
         let d = displays.indices.contains(displayIndex) ? displays[displayIndex] : displays[0]
@@ -451,9 +520,37 @@ final class SystemControl {
 
     private func postKeyCode(_ code: CGKeyCode, flags: CGEventFlags, action: String) {
         let lower = action.lowercased()
+        let isArrow = (code == 123 || code == 124 || code == 125 || code == 126)
+        var effectiveFlags = flags
+        if isArrow {
+            effectiveFlags.insert(.maskSecondaryFn)
+            effectiveFlags.insert(.maskNumericPad)
+        }
+
+        // Send explicit modifier key down/up events for tap combos so macOS system shortcuts register reliably.
+        let modifierKeys: [(CGEventFlags, CGKeyCode)] = [
+            (.maskControl, 59),
+            (.maskAlternate, 58),
+            (.maskShift, 56),
+            (.maskCommand, 55)
+        ]
+        let heldMods = lower == "tap" ? modifierKeys.filter { flags.contains($0.0) } : []
+
+        if !heldMods.isEmpty {
+            var runningFlags: CGEventFlags = []
+            for (flag, modCode) in heldMods {
+                runningFlags.insert(flag)
+                if let modDown = CGEvent(keyboardEventSource: nil, virtualKey: modCode, keyDown: true) {
+                    modDown.flags = runningFlags
+                    modDown.post(tap: .cghidEventTap)
+                }
+            }
+            usleep(10_000)
+        }
+
         if lower == "down" || lower == "tap" {
             if let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) {
-                down.flags = flags
+                down.flags = effectiveFlags
                 down.post(tap: .cghidEventTap)
             }
         }
@@ -462,8 +559,20 @@ final class SystemControl {
         }
         if lower == "up" || lower == "tap" {
             if let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) {
-                up.flags = flags
+                up.flags = effectiveFlags
                 up.post(tap: .cghidEventTap)
+            }
+        }
+
+        if !heldMods.isEmpty {
+            usleep(10_000)
+            var runningFlags = flags
+            for (flag, modCode) in heldMods.reversed() {
+                runningFlags.remove(flag)
+                if let modUp = CGEvent(keyboardEventSource: nil, virtualKey: modCode, keyDown: false) {
+                    modUp.flags = runningFlags
+                    modUp.post(tap: .cghidEventTap)
+                }
             }
         }
     }
