@@ -428,6 +428,10 @@ class MacClient {
         sendWs(JSONObject().put("type", "scroll").put("dx", dx.toDouble()).put("dy", dy.toDouble()))
     }
 
+    fun sendGesture(gesture: String) {
+        sendWs(JSONObject().put("type", "gesture").put("gesture", gesture))
+    }
+
     fun sendText(text: String) {
         if (text.isEmpty()) return
         sendWs(JSONObject().put("type", "text").put("text", text))
