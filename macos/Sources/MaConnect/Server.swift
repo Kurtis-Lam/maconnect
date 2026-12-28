@@ -565,6 +565,10 @@ final class MaConnectServer: NSObject, ObservableObject, NetServiceDelegate {
             let dy = (json["dy"] as? Double) ?? Double(json["dy"] as? Int ?? 0)
             SystemControl.shared.scroll(dx: dx, dy: dy)
 
+        case "gesture":
+            let gesture = json["gesture"] as? String ?? ""
+            SystemControl.shared.performGesture(gesture)
+
         case "text":
             if let str = json["text"] as? String {
                 SystemControl.shared.typeText(str)
