@@ -106,10 +106,15 @@ fun TrackpadSurface(
                             if (active.isEmpty()) break
 
                             val now = System.currentTimeMillis()
+                            val prevMaxPointers = maxPointers
                             if (active.size > maxPointers) {
                                 maxPointers = active.size
                                 if (active.size == 2 && twoFingerStartTime == 0L) {
                                     twoFingerStartTime = now
+                                }
+                                if (prevMaxPointers < 3 && maxPointers >= 3) {
+                                    multiFingerDx = 0f
+                                    multiFingerDy = 0f
                                 }
                             }
 
@@ -145,7 +150,7 @@ fun TrackpadSurface(
                                     val dist = hypot(avgDx, avgDy)
                                     totalTravel += dist
                                     // Brief grace window so landing fingers 3 & 4 don't trigger accidental scroll.
-                                    if (now - twoFingerStartTime > 45L && dist > 0.6f) {
+                                    if (now - twoFingerStartTime > 75L && dist > 0.6f) {
                                         client.sendScroll(avgDx * 1.7f, avgDy * 1.7f)
                                     }
                                     active.forEach { it.consume() }
@@ -168,18 +173,18 @@ fun TrackpadSurface(
                                         swipeFired = true
                                         if (abs(multiFingerDx) > abs(multiFingerDy)) {
                                             if (multiFingerDx > 0) {
-                                                client.sendKey("left", listOf("ctrl"))
+                                                client.sendGesture("space_left")
                                                 gestureLabel = "Desktop ←"
                                             } else {
-                                                client.sendKey("right", listOf("ctrl"))
+                                                client.sendGesture("space_right")
                                                 gestureLabel = "Desktop →"
                                             }
                                         } else {
                                             if (multiFingerDy < 0) {
-                                                client.sendKey("up", listOf("ctrl"))
+                                                client.sendGesture("mission_control")
                                                 gestureLabel = "Mission Control"
                                             } else {
-                                                client.sendKey("down", listOf("ctrl"))
+                                                client.sendGesture("app_expose")
                                                 gestureLabel = "App Exposé"
                                             }
                                         }
